@@ -4,9 +4,10 @@
 //! the UI child it starts, with the reading side of both; and the daemon's
 //! lock, handed to the daemon of a newer binary (OWL-616).
 //!
-//! The `unsafe` of this module on Unix is two blocks: the `pre_exec`
-//! closure of [`inherit`], which every handover uses, and the
-//! `OwnedFd::from_raw_fd` of [`adopt`], which every adoption uses.
+//! The `unsafe` of this module on Unix is three blocks: the `pre_exec`
+//! closure of [`inherit`], which every handover uses, and in [`adopt`],
+//! which every adoption uses, the descriptor borrowed to ask whether it is
+//! open and its `OwnedFd::from_raw_fd`.
 
 use std::io;
 use std::net::TcpListener;
@@ -44,9 +45,15 @@ fn inherit(command: &mut Command, fd: std::os::fd::BorrowedFd<'_>) -> io::Result
 /// Takes ownership of the descriptor `fd` a parent handed this process,
 /// named in its arguments: refused below 3, the standard streams, and when
 /// it is not open.
+///
+/// Whether it is open is asked of this process's own descriptor table
+/// (`F_GETFD`), never through `/dev/fd/<fd>` (OWL-674): on macOS every
+/// process's `/dev/fd/<n>` is one shared vnode, and a stat of it fails with
+/// `EBADF` while `<n>` is open when another process looks up its own `<n>`
+/// at the same moment, which refused the web UI's run secret under load.
 #[cfg(unix)]
 fn adopt(fd: i32) -> io::Result<std::os::fd::OwnedFd> {
-    use std::os::fd::{FromRawFd, OwnedFd};
+    use std::os::fd::{BorrowedFd, FromRawFd, OwnedFd};
 
     if fd < 3 {
         return Err(io::Error::new(
@@ -54,13 +61,19 @@ fn adopt(fd: i32) -> io::Result<std::os::fd::OwnedFd> {
             format!("descriptor {fd} is a standard stream: a handed-over one is 3 or above"),
         ));
     }
-    if std::fs::metadata(format!("/dev/fd/{fd}")).is_err() {
+    // SAFETY: the borrow lives for this one `fcntl` call, which only reads
+    // the flags of `fd` in this process's descriptor table: a number that is
+    // not open makes it fail with `EBADF`, and borrowing it creates no owner
+    // and closes nothing, as `sentinel::inherit_none` borrows its numbers.
+    let open = rustix::io::fcntl_getfd(unsafe { BorrowedFd::borrow_raw(fd) }).is_ok();
+    if !open {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             format!("descriptor {fd} is not open: nothing was handed over on it"),
         ));
     }
-    // SAFETY: `fd` is open, checked above, and above the standard streams.
+    // SAFETY: `fd` is open, checked above with `F_GETFD`, and above the
+    // standard streams.
     // It comes from this process's arguments, where the parent that handed
     // it over named it; the callers adopt each number once, at the start,
     // before this process opens anything of its own, so no other owner of
@@ -447,5 +460,82 @@ mod tests {
         let error = take_handed_over(reader.into_raw_fd()).unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::InvalidData);
         assert!(!error.to_string().contains("abc"), "{error}");
+    }
+
+    /// OWL-674: a descriptor is adopted while other processes look up their
+    /// own descriptor of the same number through `/dev/fd`. On macOS that
+    /// entry is one vnode for every process: with three processes looking
+    /// theirs up, a stat of it failed with `EBADF` about one time in five,
+    /// which refused the web UI's run secret. macOS only: on Linux each
+    /// process has its own `/dev/fd`, and the helpers would spin for nothing.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_descriptor_is_adopted_while_other_processes_look_up_its_number() {
+        use rustix::io::fcntl_dupfd_cloexec;
+        use std::io::{BufRead, BufReader};
+        use std::os::fd::{AsRawFd, IntoRawFd};
+        use std::os::unix::process::CommandExt;
+
+        /// The helpers, killed and reaped however the test ends; each also
+        /// ends by itself once this process is gone.
+        struct Helpers(Vec<std::process::Child>);
+
+        impl Drop for Helpers {
+            fn drop(&mut self) {
+                for helper in &mut self.0 {
+                    let _ = helper.kill();
+                    let _ = helper.wait();
+                }
+            }
+        }
+
+        let (reader, _writer) = io::pipe().unwrap();
+        // Well above what a test process holds, so no other thread takes it.
+        let first = fcntl_dupfd_cloexec(&reader, 100).unwrap();
+        let number = first.as_raw_fd();
+        let source = reader.as_raw_fd();
+        let mut helpers = Helpers(Vec::new());
+        for _ in 0..3 {
+            let mut helper = Command::new("sh");
+            helper
+                .args([
+                    "-c",
+                    r#"echo up; while kill -0 "$PPID" 2>/dev/null; do [ -e "/dev/fd/$N" ]; done"#,
+                ])
+                .env("N", number.to_string())
+                .stdin(Stdio::null())
+                .stdout(Stdio::piped());
+            // SAFETY: between fork and exec, one `dup2`, async-signal-safe,
+            // gives the helper its own descriptor `number`. This process's
+            // copies are close-on-exec, so no other process it starts
+            // meanwhile inherits that number.
+            unsafe {
+                helper.pre_exec(move || {
+                    if libc::dup2(source, number) == -1 {
+                        return Err(io::Error::last_os_error());
+                    }
+                    Ok(())
+                });
+            }
+            helpers.0.push(helper.spawn().unwrap());
+        }
+        for helper in &mut helpers.0 {
+            let mut line = String::new();
+            let output = helper.stdout.as_mut().unwrap();
+            BufReader::new(output).read_line(&mut line).unwrap();
+            assert_eq!(line, "up\n");
+        }
+        let mut next = Some(first);
+        for attempt in 0..2000 {
+            let copy = match next.take() {
+                Some(copy) => copy,
+                None => fcntl_dupfd_cloexec(&reader, number).unwrap(),
+            };
+            let raw = copy.into_raw_fd();
+            assert_eq!(raw, number, "attempt {attempt}");
+            let adopted = adopt(raw).unwrap_or_else(|error| panic!("attempt {attempt}: {error}"));
+            // Closed, so the next copy takes the same number.
+            drop(adopted);
+        }
     }
 }
