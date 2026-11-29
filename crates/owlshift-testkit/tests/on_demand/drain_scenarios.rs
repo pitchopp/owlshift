@@ -1789,7 +1789,7 @@ fn scenario_s13_proposed_follow_ups() {
             "**Why:** ",
             "**Found by:** ",
             "**Done when:** ",
-            "**Proposed by** Owlshift's delivery run on DEMO-1",
+            "**Proposed by** my delivery run on DEMO-1",
         ] {
             assert!(
                 proposal.description.contains(part),
@@ -2026,7 +2026,7 @@ fn a_quarantine_is_told_once_to_the_operator_and_to_the_ticket_it_holds() {
         .find(|c| c.starts_with("[owlshift] PARKED"))
         .expect("DEMO-2's PARKED comment");
     assert!(
-        park.contains("Owlshift refuses the whole project on that machine"),
+        park.contains("I refuse the whole project on that machine"),
         "{park}"
     );
     assert!(park.contains("`owlshift unquarantine`"), "{park}");

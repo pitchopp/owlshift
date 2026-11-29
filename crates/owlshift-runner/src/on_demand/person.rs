@@ -219,7 +219,7 @@ impl OnDemand<'_> {
             ]),
         );
         let summary = format!(
-            "Owlshift delivered pull request #{} and built the agent's steps of the plan. {} only \
+            "I delivered pull request #{} and built the agent's steps of the plan. {} only \
              a person can do, and merge on green waits for {}: do {}, then answer with what {} \
              gave.",
             pr.number,
@@ -560,11 +560,11 @@ fn step_questions(
             let waits = match waiting.as_slice() {
                 [] => String::new(),
                 [one] => format!(
-                    " The agent's step {one} waits on it: Owlshift's next run at Watch builds it \
+                    " The agent's step {one} waits on it: my next run at Watch builds it \
                      from your answer."
                 ),
                 many => format!(
-                    " The agent's steps {} wait on it: Owlshift's next run at Watch builds them \
+                    " The agent's steps {} wait on it: my next run at Watch builds them \
                      from your answer.",
                     many.join(", ")
                 ),
@@ -591,7 +591,7 @@ fn step_questions(
                     QuestionOption {
                         label: "Something else".to_owned(),
                         detail: Some(
-                            "Say what it gave in your reply: Owlshift's next run at Watch works \
+                            "Say what it gave in your reply: my next run at Watch works \
                              from your words, then asks this step again."
                                 .to_owned(),
                         ),

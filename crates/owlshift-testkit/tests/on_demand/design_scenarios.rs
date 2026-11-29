@@ -3288,7 +3288,7 @@ fn at_all_the_bound_takes_the_recommendations_and_goes_on_to_build() {
     assert!(
         decision.contains(
             "cost 0.60 USD, which reached this project's dollar ceiling of 0.50 USD \
-             (`policy.resolver_budget_usd`). Owlshift took the asking run's recommendation on \
+             (`policy.resolver_budget_usd`). I took the asking run's recommendation on \
              these 2 questions without asking you, as delegation level `all` allows."
         ),
         "{decision}"
@@ -3378,7 +3378,7 @@ fn below_all_or_on_the_floor_the_bound_still_asks() {
     assert_eq!(kept[1].decision, "One file at the root.");
     let round = bench.marked("[owlshift] QUESTIONS");
     assert!(
-        round.contains("Owlshift decided one other question of this run itself")
+        round.contains("I decided one other question of this run myself")
             && round.contains("so the rest of this run's questions come to you."),
         "{round}"
     );
@@ -3426,7 +3426,7 @@ fn a_role_that_took_recommendations_asks_at_its_next_step() {
     assert_eq!(ran[..2], [Role::Build, Role::Build], "{ran:?}");
     let decision = bench.marked("[owlshift] DECISION");
     assert!(
-        decision.contains("Owlshift took the asking run's recommendation on this question"),
+        decision.contains("I took the asking run's recommendation on this question"),
         "{decision}"
     );
 

@@ -38,7 +38,7 @@ author = "owlshift"
 first_line = "[owlshift] QUESTIONS · round 1"
 contains = [
   "### Q1 · Should the greeting be formal or casual?",
-  "Owlshift decided one other question of this run itself",
+  "I decided one other question of this run myself",
 ]
 lacks = ["naming", "### Q2"]
 

@@ -5811,7 +5811,7 @@ fn a_discoverable_question_is_decided_and_the_round_holds_the_rest() {
         "{round_1}"
     );
     assert!(round_1.contains("### Q1 · What should the greeting say?"));
-    assert!(round_1.contains("Owlshift decided one other question of this run itself"));
+    assert!(round_1.contains("I decided one other question of this run myself"));
     assert!(
         !round_1.contains("naming") && !round_1.contains("### Q2"),
         "{round_1}"
@@ -6191,7 +6191,7 @@ fn without_a_logged_decision_every_question_goes_to_the_decider() {
     let comments = bench.comments();
     assert_eq!(comments.len(), 1, "{comments:?}");
     assert!(
-        comments[0].contains("Owlshift's resolver reached its usage limit"),
+        comments[0].contains("My resolver reached its usage limit"),
         "{}",
         comments[0]
     );
@@ -9891,7 +9891,7 @@ fn assert_runner_merged(
         .collect();
     assert_eq!(reports.len(), 1, "{:?}", bench.comments());
     assert!(
-        reports[0].contains("**Project gate:** not run by Owlshift for this delivery."),
+        reports[0].contains("**Project gate:** not run by me for this delivery."),
         "{}",
         reports[0]
     );

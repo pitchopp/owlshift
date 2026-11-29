@@ -325,16 +325,16 @@ impl QuarantineWait {
                    changed and clears it with `owlshift unquarantine`";
         let text = match self.held {
             Held::Answer => format!(
-                "Your answer counts, but Owlshift continues no ticket of this project for now: \
+                "Your answer counts, but I continue no ticket of this project for now: \
                  {why}. Nothing more is needed from you: this ticket continues by itself once \
                  the quarantine is cleared."
             ),
             Held::Ready => format!(
-                "This ticket is ready, but Owlshift builds no ticket of this project for now: \
+                "This ticket is ready, but I build no ticket of this project for now: \
                  {why}. It is built once the quarantine is cleared."
             ),
             Held::Stage => format!(
-                "This ticket's work has started, but Owlshift runs no ticket of this project for \
+                "This ticket's work has started, but I run no ticket of this project for \
                  now: {why}. Nothing is needed from you: this ticket goes on by itself once the \
                  quarantine is cleared."
             ),

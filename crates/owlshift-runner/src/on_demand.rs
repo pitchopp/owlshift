@@ -9091,7 +9091,7 @@ impl OnDemand<'_> {
             p.branch
         );
         let body = format!(
-            "Owlshift refreshed pull request #{} onto its base with no agent run: git merged \
+            "I refreshed pull request #{} onto its base with no agent run: git merged \
              the two with no conflict.",
             pr.number
         );
@@ -9183,7 +9183,7 @@ impl OnDemand<'_> {
             ]),
         );
         let summary = format!(
-            "Owlshift merged `{}` at `{}` into the branch itself: git found no conflict, so no \
+            "I merged `{}` at `{}` into the branch myself: git found no conflict, so no \
              agent ran and no gate ran; the pull request's checks run on the combined code.",
             delivery.base_branch,
             short_commit(&onto)
@@ -11101,7 +11101,7 @@ fn late_round(late: &[Comment]) -> Round {
         context: format!(
             "After your answers were understood, Build revised the work once for a comment of \
              yours it had not seen. Comments of yours posted or edited after that revision \
-             started, at {}, came too late for it: Owlshift revises the work once per delivery \
+             started, at {}, came too late for it: I revise the work once per delivery \
              for late comments, so nothing was pushed and no pull request was opened.",
             late_times(late)
         ),

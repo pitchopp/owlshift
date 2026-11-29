@@ -562,7 +562,7 @@ fn a_repair_merged_on_a_base_still_broken_files_one_more_then_waits_for_a_person
             && unfiled[0]["reason"]
                 .as_str()
                 .unwrap()
-                .contains("Owlshift filed DEMO-2 and DEMO-3 for this break"),
+                .contains("I filed DEMO-2 and DEMO-3 for this break"),
         "{unfiled:?}"
     );
     let notified = bench.notified.0.borrow().clone();

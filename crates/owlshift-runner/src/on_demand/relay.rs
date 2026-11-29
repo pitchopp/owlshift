@@ -72,8 +72,8 @@ impl OnDemand<'_> {
             ]),
         );
         let summary = format!(
-            "{} on pull request #{}, which Owlshift follows. Only your word directs the change, \
-             so Owlshift asks you what to do with {}.",
+            "{} on pull request #{}, which I follow. Only your word directs the change, so I \
+             ask you what to do with {}.",
             reviewed_by(to_relay),
             pr.number,
             if to_relay.len() == 1 { "it" } else { "each" }
@@ -165,7 +165,7 @@ fn relay_questions(to_relay: &[Due<'_>], pr: &DeliveredPullRequest) -> Vec<Quest
                     holds(due)
                 ),
                 text: format!(
-                    "What should Owlshift do with `{login}`'s review of pull request #{}, which \
+                    "What should I do with `{login}`'s review of pull request #{}, which \
                      holds {}?",
                     pr.number,
                     holds(due)
@@ -174,14 +174,14 @@ fn relay_questions(to_relay: &[Due<'_>], pr: &DeliveredPullRequest) -> Vec<Quest
                     result::QuestionOption {
                         label: "Apply it as written".to_owned(),
                         detail: Some(
-                            "Owlshift changes the pull request as the review asks, and answers it."
+                            "I change the pull request as the review asks, and answer it."
                                 .to_owned(),
                         ),
                     },
                     result::QuestionOption {
                         label: "Set it aside".to_owned(),
                         detail: Some(
-                            "Owlshift does not act on it, and never asks about it again."
+                            "I do not act on it, and never ask about it again."
                                 .to_owned(),
                         ),
                     },
