@@ -880,9 +880,8 @@ impl Executor {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
-        let (mut child, tree, watchdog) =
-            watch::spawn(&mut command, self.timeout, Some(spec.worktree))
-                .map_err(ExecutorError::Spawn)?;
+        let (mut child, watchdog) = watch::spawn(&mut command, self.timeout, Some(spec.worktree))
+            .map_err(ExecutorError::Spawn)?;
         drop(command);
         let stop = watchdog.run_stop();
         let driving = HarnessRun {
@@ -890,9 +889,6 @@ impl Executor {
             ..context
         };
         let driven = harness.drive(&driving, &mut child, &mut log);
-        // False when the driver stopped the run itself, even past the
-        // deadline: its harness's end says why (OWL-319).
-        let timed_out = watchdog.finish();
         // Whatever the run left running is stopped before anything it wrote
         // is read, so nothing changes behind the checks, what left the
         // tree's group included while it still descends from the tree
@@ -901,9 +897,11 @@ impl Executor {
         // (OWL-452). Best effort: what the tie does not reach, such as a
         // process leading its own group or working elsewhere, is a
         // documented limit (architecture section 5, "Which processes").
-        let _ = tree.kill();
-        let _ = child.kill();
-        let _ = child.wait();
+        // The tree is withdrawn there and then, so no stop during the checks
+        // and the gate signals the group id its reaped root freed (OWL-681).
+        // False when the driver stopped the run itself, even past the
+        // deadline: its harness's end says why (OWL-319).
+        let timed_out = watchdog.end(&mut child);
         log.finish();
 
         // Once nothing of the run is left running: the result from the last
