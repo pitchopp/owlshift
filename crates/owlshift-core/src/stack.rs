@@ -120,6 +120,9 @@ pub struct Found {
     /// The caches of Owlshift's own the runs may write, as
     /// `stack.run_caches` declares them (OWL-617).
     pub run_caches: Vec<RunCache>,
+    /// The folders its build writes, which a new worktree starts with, as
+    /// `stack.warm` declares them, from the root (OWL-678).
+    pub warm: Vec<String>,
     /// What the person should know about the lines above.
     pub notes: Vec<String>,
     /// What the person should know about the gate lines alone, written only
@@ -188,6 +191,20 @@ impl Detection {
             }
         }
         merged
+    }
+
+    /// The detected folders a new worktree starts with (OWL-678), each once,
+    /// with the source that gave it first.
+    pub fn warm(&self) -> Vec<(&str, &str)> {
+        let mut warm: Vec<(&str, &str)> = vec![];
+        for found in &self.found {
+            for folder in &found.warm {
+                if !warm.iter().any(|(kept, _)| kept == folder) {
+                    warm.push((folder, &found.source));
+                }
+            }
+        }
+        warm
     }
 }
 
@@ -372,6 +389,7 @@ fn in_folder(found: Found, path: &str) -> Found {
         gate,
         setup,
         run_caches,
+        warm,
         notes,
         gate_notes,
     } = found;
@@ -400,6 +418,10 @@ fn in_folder(found: Found, path: &str) -> Found {
                 read_from: from(cache.read_from),
                 ..cache
             })
+            .collect(),
+        warm: warm
+            .into_iter()
+            .map(|folder| format!("{path}/{folder}"))
             .collect(),
         notes: notes.into_iter().map(note).collect(),
         gate_notes: gate_notes.into_iter().map(note).collect(),
@@ -447,6 +469,7 @@ fn found(source: impl Into<String>) -> Found {
         gate: vec![],
         setup: vec![],
         run_caches: vec![],
+        warm: vec![],
         notes: vec![],
         gate_notes: vec![],
     }
@@ -497,6 +520,9 @@ fn cargo(root: &RootFiles) -> Result<Option<Found>, String> {
         // Checked live (OWL-617): cargo with `CARGO_HOME` moved, rustup's
         // proxies and the tool chain left where they are.
         run_caches: vec![run_cache("CARGO_HOME", "cargo", from)],
+        // Checked live (OWL-678): a seed aged below the sources keeps
+        // cargo's dependencies built and builds the project's own crates.
+        warm: vec!["target".to_owned()],
         notes: vec![],
         gate_notes: vec![],
     }))
@@ -1564,6 +1590,7 @@ fn makefile_targets(text: &str) -> Option<Found> {
         gate,
         setup: vec![],
         run_caches: vec![],
+        warm: vec![],
         notes: vec![],
         gate_notes: vec![],
     })
@@ -2732,6 +2759,13 @@ check::
                 vec![folder("member", &[lock], &[manifest])],
             ));
             assert_eq!(sources(&own)[1..], [source]);
+            // OWL-678: a cargo project's `target`, from the root.
+            if lock == "Cargo.lock" {
+                assert_eq!(
+                    own.warm(),
+                    [("target", "Cargo.toml"), ("member/target", source)]
+                );
+            }
         }
         let d = detect(&with_folders(
             root(&["go.mod"], &[("Makefile", "test:\n")]),

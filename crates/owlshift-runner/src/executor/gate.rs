@@ -629,7 +629,7 @@ fn filter_drivers(records: &[u8]) -> Result<Vec<String>, String> {
 /// The arguments of a git command run as the agent: no optional lock, and
 /// no file-system monitor hook, a command the repository's configuration
 /// could name.
-fn agent_git_args<'a>(args: &[&'a str]) -> Vec<&'a str> {
+pub(crate) fn agent_git_args<'a>(args: &[&'a str]) -> Vec<&'a str> {
     let mut all = vec!["-c", "core.fsmonitor=false", "--no-optional-locks"];
     all.extend_from_slice(args);
     all

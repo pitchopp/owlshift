@@ -1437,6 +1437,15 @@ impl OnDemand<'_> {
                 data([("what", json!("base_check")), ("reason", json!(warning))]),
             );
         }
+        // What the warm start skipped (OWL-678), never the check's verdict.
+        for warning in checked.run.iter().flat_map(|run| &run.warnings) {
+            sink.emit(
+                &p.ticket,
+                None,
+                EventKind::Warning,
+                data([("what", json!("warm_start")), ("reason", json!(warning))]),
+            );
+        }
         let Some(kept) = checked.base else {
             return Ok(CheckRun::NoGate);
         };

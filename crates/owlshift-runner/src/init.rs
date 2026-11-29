@@ -157,6 +157,28 @@ requires = \">={}.{}\"
     if run_caches.is_empty() {
         run_caches.push_str("# run_caches = { CARGO_HOME = \"cargo\" }\n");
     }
+    // The folders a detected build writes (OWL-678), under what gave them,
+    // or the example.
+    let detected_warm = options.detected.warm();
+    let warm = if detected_warm.is_empty() {
+        "# warm = [\"target\"]\n".to_owned()
+    } else {
+        let mut sources: Vec<&str> = vec![];
+        for (_, source) in &detected_warm {
+            if !sources.contains(source) {
+                sources.push(source);
+            }
+        }
+        let folders: Vec<String> = detected_warm
+            .iter()
+            .map(|(folder, _)| quote(folder))
+            .collect();
+        format!(
+            "# read from {}\nwarm = [{}]\n",
+            one_line(&sources.join("; ")),
+            folders.join(", ")
+        )
+    };
     let admission =
         crate::tracker::of(options.tracker).admission_lines(options.admitter.as_deref());
     text.push_str(&format!(
@@ -183,7 +205,11 @@ requires = \">={}.{}\"
 # machine makes the folder in its cache directory, one tree per project, and
 # deleting the tree empties it. Credential, `GIT_` and loader variables are
 # refused. Default: none.
-{run_caches}# The files agents receive as the project's rules, taken whole from the
+{run_caches}# Folders your build writes, such as cargo's `target`, that a new worktree
+# starts with: copied, copy-on-write, from the last worktree whose gate
+# passed, then aged so that only what was built from the dependencies stays
+# built. Each must be a folder git ignores, at most 8. Default: none.
+{warm}# The files agents receive as the project's rules, taken whole from the
 # default branch, at most 32 and 64 KiB together, each required to exist.
 # Left out, the root AGENTS.md when there is one; [] sends no rule.
 # rules = [\"AGENTS.md\", \".claude/rules/testing.md\"]
@@ -1851,6 +1877,11 @@ mod tests {
         );
         assert!(text.contains("# caches = "), "{text}");
         assert!(!text.contains("# run_caches = "), "{text}");
+        // OWL-678: cargo's `target` is a folder a worktree starts with.
+        assert!(
+            text.contains("# read from Cargo.toml\nwarm = [\"target\"]\n"),
+            "{text}"
+        );
     }
 
     /// OWL-593: the lines `init` prints and `doctor` gives let a project
@@ -2259,6 +2290,7 @@ mod tests {
                     read_from: "x".to_owned(),
                 })
                 .collect(),
+            warm: vec![],
             notes: vec![],
             gate_notes: vec![],
         };

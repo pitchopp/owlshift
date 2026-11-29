@@ -278,6 +278,14 @@ Caches of Owlshift's own that the setup, the agent and the gate write, so an ins
 # run_caches = { CARGO_HOME = "cargo" }
 ```
 
+#### `stack.warm`
+
+Folders your build writes, such as cargo's `target`, that a new worktree starts with: copied, copy-on-write, from the last worktree whose gate passed, then aged so that only what was built from the dependencies stays built. Each must be a folder git ignores, at most 8. Default: none.
+
+```toml
+# warm = ["target"]
+```
+
 #### `stack.rules`
 
 The files agents receive as the project's rules, taken whole from the default branch, at most 32 and 64 KiB together, each required to exist. Left out, the root AGENTS.md when there is one; [] sends no rule.

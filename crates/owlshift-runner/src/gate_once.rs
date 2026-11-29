@@ -980,7 +980,7 @@ pub fn render(checked: &Checked) -> String {
     if let Some(kept) = &checked.base {
         out.push_str(&hold_line(&checked.plan.commit, kept));
     }
-    for warning in &checked.warnings {
+    for warning in run.warnings.iter().chain(&checked.warnings) {
         out.push_str(&format!("warning: {warning}\n"));
     }
     out

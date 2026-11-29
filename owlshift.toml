@@ -74,6 +74,12 @@ gate_env = []
 # write. Each must be allowed by the operator in the personal
 # `allow_caches`. Default: none.
 caches = []
+# Folders a build writes that a new worktree starts with (OWL-678): copied,
+# copy-on-write, from the last worktree whose gate passed, then aged so that
+# only what was built from the dependencies stays built. Left commented out
+# until the machine that runs this project has an Owlshift that reads it:
+# one that does not refuses the file. Default: none.
+# warm = ["target"]
 # The files agents receive as the project's rules, taken whole from the
 # default branch: at most 32 files and 64 KiB together. Left out, the root
 # AGENTS.md is used when there is one; once set, every file listed must
