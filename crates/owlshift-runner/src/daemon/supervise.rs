@@ -723,7 +723,6 @@ impl Daemon<'_> {
     /// after the delay, the operator told at the end the rule says.
     fn restart(&self, slot: &mut Slot, ran_for: Duration, end: &str, out: &mut dyn Write) {
         let next = slot.restarts.ended(&self.timing.restarts, ran_for);
-        slot.due = Some(Instant::now() + next.delay);
         let delay = duration_text(next.delay);
         say(
             out,
@@ -744,6 +743,11 @@ impl Daemon<'_> {
                 ("in_a_row", json!(next.in_a_row)),
             ]),
         );
+        // The delay counts from here, after the end is said and recorded,
+        // the record's time taken just before its write: a delay begun
+        // before them would show, under load, a start shorter than the
+        // delay from the record's time (OWL-679). `tell` comes after, so a slow note never lengthens it.
+        slot.due = Some(Instant::now() + next.delay);
         if next.notify {
             self.tell(
                 &slot.repo,
