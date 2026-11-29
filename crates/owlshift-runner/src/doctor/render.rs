@@ -32,6 +32,48 @@ pub struct Style {
     pub colour: bool,
     /// The width lines wrap at, in characters.
     pub width: usize,
+    /// How the eyes of the `{o,o}` signature are coloured; [`Eyes::Plain`]
+    /// whenever `colour` is off.
+    pub eyes: Eyes,
+}
+
+/// The colour of the signature's eyes: the brand's apricot (`#FF8E5E`), in
+/// the richest form the terminal says it has (visual identity, section 4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Eyes {
+    /// No colour.
+    Plain,
+    /// Colour 209 of the 256-colour palette (`#ff875f`).
+    Palette256,
+    /// 24-bit colour.
+    TrueColour,
+}
+
+impl Eyes {
+    /// The eyes' colour on a terminal that takes colour: 24-bit when
+    /// `COLORTERM` is `truecolor` or `24bit`, else the 256-colour palette
+    /// when `TERM` names one, else none.
+    pub fn for_terminal(term: Option<&OsStr>, colorterm: Option<&OsStr>) -> Self {
+        if colorterm.is_some_and(|v| v == "truecolor" || v == "24bit") {
+            Self::TrueColour
+        } else if term.is_some_and(|v| {
+            v.as_encoded_bytes()
+                .split(|&b| b == b'-')
+                .any(|part| part == b"256color")
+        }) {
+            Self::Palette256
+        } else {
+            Self::Plain
+        }
+    }
+
+    fn code(self) -> Option<&'static str> {
+        match self {
+            Self::Plain => None,
+            Self::Palette256 => Some("38;5;209"),
+            Self::TrueColour => Some("38;2;255;142;94"),
+        }
+    }
 }
 
 impl Style {
@@ -40,6 +82,7 @@ impl Style {
         Self {
             colour: false,
             width: PLAIN_WIDTH,
+            eyes: Eyes::Plain,
         }
     }
 
@@ -48,17 +91,50 @@ impl Style {
     /// older consoles print the escapes as they are.
     pub fn for_stdout() -> Self {
         let terminal = std::io::stdout().is_terminal();
-        let colour = !cfg!(windows)
-            && colour_wanted(
-                terminal,
-                std::env::var_os("NO_COLOR").as_deref(),
-                std::env::var_os("TERM").as_deref(),
-            );
         let width = terminal
             .then(owlshift_platform::terminal::stdout_width)
             .flatten()
             .unwrap_or(PLAIN_WIDTH);
-        Self { colour, width }
+        Self::from_env(
+            terminal,
+            cfg!(windows),
+            std::env::var_os("NO_COLOR").as_deref(),
+            std::env::var_os("TERM").as_deref(),
+            std::env::var_os("COLORTERM").as_deref(),
+            width,
+        )
+    }
+
+    /// The one gate for colour, the signature's eyes included: what
+    /// [`Style::for_stdout`] decides from the environment it reads.
+    pub fn from_env(
+        terminal: bool,
+        windows: bool,
+        no_color: Option<&OsStr>,
+        term: Option<&OsStr>,
+        colorterm: Option<&OsStr>,
+        width: usize,
+    ) -> Self {
+        let colour = !windows && colour_wanted(terminal, no_color, term);
+        let eyes = if colour {
+            Eyes::for_terminal(term, colorterm)
+        } else {
+            Eyes::Plain
+        };
+        Self {
+            colour,
+            width,
+            eyes,
+        }
+    }
+
+    /// The `{o,o}` signature: its eyes in apricot when the style says so,
+    /// its braces in the default foreground.
+    fn signature(&self) -> String {
+        match self.eyes.code().filter(|_| self.colour) {
+            Some(code) => format!("{{\x1b[{code}mo,o\x1b[0m}}"),
+            None => "{o,o}".to_owned(),
+        }
     }
 
     fn paint(&self, text: &str, colour: Colour) -> String {
@@ -116,7 +192,8 @@ impl Report {
     pub fn render(&self, style: &Style) -> String {
         let width = style.width.max(MIN_WIDTH);
         let mut lines = vec![format!(
-            "owlshift doctor · {OWLSHIFT_VERSION} · {}",
+            "{} owlshift doctor · {OWLSHIFT_VERSION} · {}",
+            style.signature(),
             std::env::consts::OS
         )];
         let name_width = self
@@ -418,7 +495,7 @@ mod tests {
 
     fn header() -> String {
         format!(
-            "owlshift doctor · {OWLSHIFT_VERSION} · {}",
+            "{{o,o}} owlshift doctor · {OWLSHIFT_VERSION} · {}",
             std::env::consts::OS
         )
     }
@@ -586,6 +663,7 @@ Next  owlshift doctor
         let shown = report.render(&Style {
             colour: false,
             width: 40,
+            eyes: Eyes::Plain,
         });
         assert!(
             shown.contains(
@@ -607,7 +685,8 @@ Next  owlshift doctor
             shown,
             report.render(&Style {
                 colour: false,
-                width: 3
+                width: 3,
+                eyes: Eyes::Plain,
             })
         );
     }
@@ -654,10 +733,95 @@ Next  owlshift doctor
         let coloured = report.render(&Style {
             colour: true,
             width: 80,
+            eyes: Eyes::Plain,
         });
         assert!(coloured.contains("\x1b[31m✗\x1b[0m"), "{coloured}");
         assert!(coloured.contains("\x1b[1mTools\x1b[0m"), "{coloured}");
         assert!(!report.to_string().contains('\x1b'));
+    }
+
+    /// The eyes' colour from (terminal, windows, NO_COLOR, TERM, COLORTERM):
+    /// the one gate of doctor's colour decides it.
+    #[test]
+    fn the_eyes_colour_follows_the_terminal() {
+        let os = |s: &'static str| Some(OsStr::new(s));
+        let eyes = |terminal, windows, no_color, term, colorterm| {
+            Style::from_env(terminal, windows, no_color, term, colorterm, 80).eyes
+        };
+        let x256 = os("xterm-256color");
+        // 24-bit wins over the palette, for both spellings.
+        assert_eq!(
+            eyes(true, false, None, x256, os("truecolor")),
+            Eyes::TrueColour
+        );
+        assert_eq!(eyes(true, false, None, x256, os("24bit")), Eyes::TrueColour);
+        assert_eq!(
+            eyes(true, false, None, None, os("truecolor")),
+            Eyes::TrueColour
+        );
+        // Else the 256-colour palette when TERM names it.
+        assert_eq!(eyes(true, false, None, x256, None), Eyes::Palette256);
+        assert_eq!(
+            eyes(true, false, None, os("tmux-256color"), os("yes")),
+            Eyes::Palette256
+        );
+        // Else none.
+        assert_eq!(eyes(true, false, None, os("xterm"), None), Eyes::Plain);
+        assert_eq!(eyes(true, false, None, None, None), Eyes::Plain);
+        assert_eq!(
+            eyes(true, false, None, os("screen-256color-bce"), None),
+            Eyes::Palette256
+        );
+        // Every rule that turns colour off turns the eyes' off.
+        let tc = os("truecolor");
+        assert_eq!(eyes(false, false, None, x256, tc), Eyes::Plain);
+        assert_eq!(eyes(true, false, os("1"), x256, tc), Eyes::Plain);
+        assert_eq!(eyes(true, false, os(""), x256, tc), Eyes::TrueColour);
+        assert_eq!(eyes(true, false, None, os("dumb"), tc), Eyes::Plain);
+        assert_eq!(eyes(true, true, None, x256, tc), Eyes::Plain);
+        // And colour itself is the same decision.
+        assert!(!Style::from_env(true, true, None, x256, tc, 80).colour);
+        assert!(Style::from_env(true, false, None, x256, tc, 80).colour);
+    }
+
+    #[test]
+    fn the_header_carries_the_signature_with_its_eyes_in_apricot() {
+        let report = one_problem();
+        let style = |eyes| Style {
+            colour: true,
+            width: 80,
+            eyes,
+        };
+        let first = |style: &Style| report.render(style).lines().next().unwrap().to_owned();
+        let tail = format!(
+            " owlshift doctor · {OWLSHIFT_VERSION} · {}",
+            std::env::consts::OS
+        );
+        assert_eq!(
+            first(&style(Eyes::TrueColour)),
+            format!("{{\x1b[38;2;255;142;94mo,o\x1b[0m}}{tail}")
+        );
+        assert_eq!(
+            first(&style(Eyes::Palette256)),
+            format!("{{\x1b[38;5;209mo,o\x1b[0m}}{tail}")
+        );
+        assert_eq!(first(&style(Eyes::Plain)), format!("{{o,o}}{tail}"));
+    }
+
+    /// Without colour the signature is its three characters and nothing
+    /// else, in the text; the JSON never carries it.
+    #[test]
+    fn plain_output_carries_no_escape_and_json_no_signature() {
+        let report = one_problem();
+        for shown in [
+            report.render(&Style::plain()),
+            report.to_string(),
+            report.render(&Style::from_env(false, false, None, None, None, 80)),
+        ] {
+            assert!(!shown.contains('\x1b'), "{shown}");
+            assert!(shown.starts_with("{o,o} owlshift doctor"), "{shown}");
+        }
+        assert!(!report.to_json().to_string().contains("{o,o}"));
     }
 
     #[test]
