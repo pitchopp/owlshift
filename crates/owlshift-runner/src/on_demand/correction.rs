@@ -115,7 +115,7 @@ impl OnDemand<'_> {
             .map_err(|e| refused(&format!("reading the stage of {ticket}"), e))?;
         if !repairs_in(stage, &self.config.tracker.states) {
             return Err(Stop::Refused(format!(
-                "{ticket} shows {stage:?} on the tracker, which is not a state Owlshift works \
+                "{ticket} shows {stage:?} on the tracker, which is not a state I work \
                  in: pull request #{} gets no correction while it stays there",
                 pr.number
             )));
@@ -365,7 +365,7 @@ impl OnDemand<'_> {
             })
             .map_err(|reason| {
                 Stop::Delivery(format!(
-                    "{done}, but the pull request could not be read at Owlshift's push for the \
+                    "{done}, but the pull request could not be read at my push for the \
                      report: {reason}; the report stays owed while watch follows the pull \
                      request"
                 ))

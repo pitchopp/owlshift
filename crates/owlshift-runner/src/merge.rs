@@ -605,8 +605,8 @@ pub(crate) fn notify_waits(
         return;
     };
     let line = format!(
-        "{ticket}: pull request #{number} {} and waits for a person: Owlshift will not merge \
-         it, as {reason}",
+        "{ticket}: pull request #{number} {} and waits for a person: I will not merge it, \
+         as {reason}",
         standing_words(no_checks)
     );
     let line = notify::with_link(line, on_demand.tracker, ticket);
@@ -676,7 +676,7 @@ pub(crate) fn hold_words(blocker: &MergeBlocker, question: Option<&MergeQuestion
     let asked = question.map_or_else(|| "a question of the ticket".to_owned(), question_name);
     match blocker {
         MergeBlocker::Security(category, rule) => security_words(&asked, category, *rule, question),
-        MergeBlocker::NotGreen => "it is not green on Owlshift's last push".to_owned(),
+        MergeBlocker::NotGreen => "it is not green on my last push".to_owned(),
         MergeBlocker::SwitchOff => "the project's `[forge] merge` is `never`".to_owned(),
         MergeBlocker::Excluded => "the ticket carries the project's exclusion label".to_owned(),
         MergeBlocker::Unlabeled => format!(
@@ -711,7 +711,7 @@ pub(crate) fn hold_words(blocker: &MergeBlocker, question: Option<&MergeQuestion
              rebase onto the base comes first, then two green reads of the rebased head"
                 .to_owned()
         }
-        MergeBlocker::BaseUnknown => "the base of Owlshift's last push is not known".to_owned(),
+        MergeBlocker::BaseUnknown => "the base of my last push is not known".to_owned(),
         MergeBlocker::BaseMoved => "its base moved since the push on a path it changes, or in a \
                                     way that could not be read, so a refresh rebase comes first"
             .to_owned(),
@@ -738,9 +738,9 @@ pub(crate) fn hold_words(blocker: &MergeBlocker, question: Option<&MergeQuestion
             checks.join(", ")
         ),
         MergeBlocker::Closed => "it is not open".to_owned(),
-        MergeBlocker::HeadMoved => "its head is no longer Owlshift's last push".to_owned(),
+        MergeBlocker::HeadMoved => "its head is no longer my last push".to_owned(),
         MergeBlocker::BaseRetargeted => {
-            "it targets another base branch than the one Owlshift pushed onto".to_owned()
+            "it targets another base branch than the one I pushed onto".to_owned()
         }
         MergeBlocker::ReviewRequired => {
             "GitHub's review decision for it is a review required".to_owned()
@@ -953,7 +953,7 @@ pub(crate) fn wait_words(reason: &str, data: &Data) -> Option<String> {
             "it was read green once on this head; a second green read at least a minute later \
              merges it",
         ),
-        "merge_not_green" => merge("the head it was read green at is not Owlshift's last push"),
+        "merge_not_green" => merge("the head it was read green at is not my last push"),
         "merge_no_checks" => format!(
             "no check has reported on {pr}'s head yet: if none has by {}, merge on green takes \
              it as a change no check runs on",
@@ -965,7 +965,7 @@ pub(crate) fn wait_words(reason: &str, data: &Data) -> Option<String> {
         ),
         "merge_draft" => merge("it is a draft; marked ready for review, it is merged"),
         "merge_base_unknown" => merge(
-            "the base of Owlshift's last push is not known, so whether its checks ran on the \
+            "the base of my last push is not known, so whether its checks ran on the \
              base cannot be told: a person merges it",
         ),
         "merge_base_moved" => merge(
@@ -984,11 +984,11 @@ pub(crate) fn wait_words(reason: &str, data: &Data) -> Option<String> {
         )),
         "merge_closed" => merge("the last read before the merge found it no longer open"),
         "merge_head_moved" => merge(
-            "the last read before the merge found another head than Owlshift's push; the next \
+            "the last read before the merge found another head than my push; the next \
              pass reads it",
         ),
         "merge_retargeted" => merge(
-            "it now targets another base branch than the one Owlshift pushed onto: a person \
+            "it now targets another base branch than the one I pushed onto: a person \
              merges it, or targets it back",
         ),
         "refresh_held" => refresh(&match text("until") {
@@ -1064,8 +1064,8 @@ fn owes_words(data: &Data) -> String {
             format!("; the tracker refused the last filing: {refusal}")
         });
     format!(
-        "the ticket owes {owed} on the tracker, which comes first{refusal}. Owlshift tries again \
-         at each pass, then gets it a refresh rebase or merges it"
+        "the ticket owes {owed} on the tracker, which comes first{refusal}. I try again at each \
+         pass, then get it a refresh rebase or merge it"
     )
 }
 
@@ -1142,8 +1142,8 @@ mod tests {
         assert_eq!(
             wait_words(reason, &wait_data(7, "p", reason, fields)).unwrap(),
             "pull request #7 is green and not merged yet: the ticket owes its DELIVERY report on \
-             the tracker, which comes first. Owlshift tries again at each pass, then gets it a \
-             refresh rebase or merges it"
+             the tracker, which comes first. I try again at each pass, then get it a refresh \
+             rebase or merge it"
         );
         let before = data([
             ("report", json!(false)),
@@ -1154,8 +1154,8 @@ mod tests {
             wait_words(reason, &wait_data(7, "p", reason, before)).unwrap(),
             "pull request #7 is green and not merged yet: the ticket owes the follow-up \"Lint \
              the docs\" on the tracker, which comes first; the tracker refused the last filing: \
-             tracker: the plan holds 250 issues. Owlshift tries again at each pass, then gets it \
-             a refresh rebase or merges it"
+             tracker: the plan holds 250 issues. I try again at each pass, then get it a \
+             refresh rebase or merge it"
         );
         let (reason, fields) = blocker_wait(&MergeBlocker::BaseRed(vec![
             "ci".to_owned(),

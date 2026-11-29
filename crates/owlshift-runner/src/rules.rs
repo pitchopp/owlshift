@@ -222,8 +222,8 @@ fn check_total(
     let at = &base.remote_ref;
     Err(match (&all[..], role) {
         ([one], None) => format!(
-            "{} on {at} holds {total} bytes, over the {MAX_RULE_BYTES} Owlshift passes to an \
-             agent as rules; a rule is never cut, so shorten the file",
+            "{} on {at} holds {total} bytes, over the {MAX_RULE_BYTES} I pass to an agent as \
+             rules; a rule is never cut, so shorten the file",
             one.file
         ),
         _ => {
@@ -236,7 +236,7 @@ fn check_total(
             });
             format!(
                 "the rule files{brief} on {at} hold {total} bytes together ({}), over the \
-                 {MAX_RULE_BYTES} Owlshift passes to an agent as rules; a rule is never cut, so \
+                 {MAX_RULE_BYTES} I pass to an agent as rules; a rule is never cut, so \
                  name fewer files or shorten them",
                 sizes.join(", ")
             )
@@ -286,7 +286,7 @@ pub(crate) fn text_at_base(
     };
     if entry.size > limit {
         return Err(format!(
-            "{at} holds {} bytes, over the {limit} Owlshift reads",
+            "{at} holds {} bytes, over the {limit} I read",
             entry.size
         ));
     }
@@ -306,7 +306,7 @@ fn read_blob(
         .run(checkout, &["cat-file", "blob", entry.oid.as_str()])
         .map_err(|e| format!("reading {at}: {}", e.detail))?;
     let text = String::from_utf8(bytes)
-        .map_err(|_| format!("{at} is not UTF-8 text: Owlshift reads {what} as text only"))?;
+        .map_err(|_| format!("{at} is not UTF-8 text: I read {what} as text only"))?;
     Ok(match text.strip_prefix('\u{feff}') {
         Some(rest) => rest.to_owned(),
         None => text,
@@ -346,8 +346,7 @@ fn entry(
     };
     if entry.kind != "blob" || !matches!(entry.mode.as_str(), "100644" | "100755") {
         return Err(format!(
-            "{at} is not a regular file (mode {}, {}): Owlshift reads {what} from a regular file \
-             only",
+            "{at} is not a regular file (mode {}, {}): I read {what} from a regular file only",
             entry.mode, entry.kind
         ));
     }

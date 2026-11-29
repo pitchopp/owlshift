@@ -158,7 +158,15 @@ impl Report {
     }
 
     fn ready_lines(&self, lines: &mut Vec<String>, style: &Style, width: usize) {
-        lines.push(style.paint("✓ Ready: nothing blocks `owlshift do`.", Colour::BoldGreen));
+        // The owl's one touch is on the summary line (OWL-163).
+        let ready = match self.next {
+            Next::Do => "✓ Ready. Hand me a ticket: `owlshift do TICKET`",
+            Next::Init => "✓ Ready. This repository needs its owlshift.toml first: `owlshift init`",
+            Next::FromRepository => {
+                "✓ Ready. Run me again from your project's repository: `owlshift doctor`"
+            }
+        };
+        lines.push(style.paint(ready, Colour::BoldGreen));
         lines.push(String::new());
         let (command, note, then) = match self.next {
             Next::Do => (
@@ -195,7 +203,7 @@ impl Report {
     fn problem_lines(&self, lines: &mut Vec<String>, style: &Style, width: usize, n: usize) {
         let problems = if n == 1 { "problem" } else { "problems" };
         lines.push(style.paint(
-            &format!("✗ Not ready: {n} {problems} to fix before `owlshift do`"),
+            &format!("✗ Not ready: {n} {problems} to fix before takeoff"),
             Colour::BoldRed,
         ));
         let failed = self
@@ -474,7 +482,7 @@ Project
   · personal config     not found at ~/.config/owlshift/config.toml
 
 ────────────────────────────────────────────────────────────
-✗ Not ready: 1 problem to fix before `owlshift do`
+✗ Not ready: 1 problem to fix before takeoff
 
 1. Claude agent login
    Why   Agent runs are confined and cannot reach the Keychain, so they log in
@@ -506,7 +514,7 @@ Project
         let shown = report.to_string();
         assert!(
             shown.contains(
-                "✗ Not ready: 2 problems to fix before `owlshift do`
+                "✗ Not ready: 2 problems to fix before takeoff
 
 1. Git
    Why   Nothing runs without git.
@@ -528,7 +536,7 @@ Project
         for (next, expected) in [
             (
                 Next::Do,
-                "✓ Ready: nothing blocks `owlshift do`.
+                "✓ Ready. Hand me a ticket: `owlshift do TICKET`
 
 Next  owlshift do TICKET    (a ticket id, such as ABC-12)
       If it says a secret is missing, `owlshift init` stores it.
@@ -536,14 +544,18 @@ Next  owlshift do TICKET    (a ticket id, such as ABC-12)
             ),
             (
                 Next::Init,
-                "Next  owlshift init
+                "✓ Ready. This repository needs its owlshift.toml first: `owlshift init`
+
+Next  owlshift init
       (writes this repository's owlshift.toml and stores the secrets
       `owlshift do` needs)
 ",
             ),
             (
                 Next::FromRepository,
-                "Next  owlshift doctor
+                "✓ Ready. Run me again from your project's repository: `owlshift doctor`
+
+Next  owlshift doctor
       (again, from your project's repository, to check its configuration)
 ",
             ),

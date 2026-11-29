@@ -45,7 +45,7 @@ pub fn run(ticket: Option<&str>, last: Option<NonZeroUsize>, follow: bool) -> Ex
             eprintln!(
                 "{}",
                 printable(&format!(
-                    "owlshift: no event recorded{about} yet in {}",
+                    "owlshift: nothing in the log{about} yet, in {}. The night is young.",
                     log.path().display()
                 ))
             );

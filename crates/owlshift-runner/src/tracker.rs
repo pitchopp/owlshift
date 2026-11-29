@@ -301,7 +301,7 @@ pub const LINEAR_WORDS: AdmissionWords = AdmissionWords {
     admitters_unset_fix: "List under `admitters` the Linear user ids whose gesture admits a \
                           ticket; with none, no ticket is ever admitted.",
     delegation_fix: "Decision D8's app takes no delegation scope, so nothing can be delegated to \
-                     Owlshift: set `admit` under `[tracker]` to `{ label = … }` or `\"ready\"`.",
+                     me: set `admit` under `[tracker]` to `{ label = … }` or `\"ready\"`.",
     checked: "labels and admitters exist in Linear",
 };
 
@@ -479,7 +479,7 @@ pub fn linear(secrets: &TrackerSecrets<Secret>, team: &str) -> Result<LinearTrac
 /// tries the project again by itself, and the notice says so.
 pub fn linear_key_notice(repo: &Repo, checkout: &Path, resumes: bool) -> String {
     let notice = format!(
-        "Owlshift has no Linear API key for {repo}, so none of its tickets move. Give it one: \
+        "I have no Linear API key for {repo}, so none of its tickets move. Give me one: \
          `cd {}` then `owlshift init`, and paste {MAKE_A_KEY}; your owlshift.toml, your other \
          stored keys and your tickets are kept.",
         sh_quote(&checkout.display().to_string())
@@ -574,15 +574,15 @@ impl AppFault {
         };
         let head = match &self.kind {
             AppFaultKind::Half => format!(
-                "Only half of the Linear app Owlshift writes as is stored for {repo}{from}, so \
+                "Only half of the Linear app I write as is stored for {repo}{from}, so \
                  none of its tickets move."
             ),
             AppFaultKind::Refused => format!(
-                "Linear refused the app Owlshift writes as for {repo}, or the API key it checks \
+                "Linear refused the app I write as for {repo}, or the API key I check \
                  the app with{from}, so none of its tickets move."
             ),
             AppFaultKind::NoTeam(team) => format!(
-                "The Linear app Owlshift writes as for {repo}{from} does not see team {team}, as \
+                "The Linear app I write as for {repo}{from} does not see team {team}, as \
                  an app reaches the workspace's public teams only, so none of its tickets move."
             ),
         };
@@ -662,7 +662,7 @@ impl AppFault {
         format!(
             "{lead}: delete the keychain entries `{id}` and `{secret}` (service \
              `{SERVICE}`){which}; everything else is kept, but Linear then does not notify the \
-             key's holder of Owlshift's questions"
+             key's holder of my questions"
         )
     }
 }
@@ -742,9 +742,9 @@ impl fmt::Display for AppError {
             Self::Tracker { error, accounts } => {
                 write!(
                     f,
-                    "the Linear app Owlshift writes as cannot be used: {error}. Owlshift does \
-                     not write through the API key instead, so that its questions keep reaching \
-                     the decider: "
+                    "the Linear app I write as cannot be used: {error}. I do not write \
+                     through the API key instead, so that my questions keep reaching the \
+                     decider: "
                 )?;
                 match accounts.source {
                     Source::Project => write!(
@@ -1180,10 +1180,10 @@ mod tests {
         let folder = Path::new("/Users/ada/My Projects/web");
         assert_eq!(
             linear_key_notice(&repo, folder, true),
-            "Owlshift has no Linear API key for acme/web, so none of its tickets move. Give it \
+            "I have no Linear API key for acme/web, so none of its tickets move. Give me \
              one: `cd '/Users/ada/My Projects/web'` then `owlshift init`, and paste a personal \
              API key you create in Linear's settings under Security & access; your \
-             owlshift.toml, your other stored keys and your tickets are kept. Owlshift picks the \
+             owlshift.toml, your other stored keys and your tickets are kept. I pick the \
              project up again within a minute."
         );
         let typed = linear_key_notice(&repo, Path::new("/tmp/ada's web"), false);
@@ -1222,24 +1222,24 @@ mod tests {
         let delete = "delete the keychain entries `github.com/acme/web/linear-app-client-id` and \
                       `github.com/acme/web/linear-app-client-secret` (service `owlshift`)";
         let costs = "everything else is kept, but Linear then does not notify the key's holder \
-                     of Owlshift's questions.";
+                     of my questions.";
 
         assert_eq!(
             notice(AppFaultKind::Half, &own, true),
             format!(
-                "Only half of the Linear app Owlshift writes as is stored for acme/web, so none \
+                "Only half of the Linear app I write as is stored for acme/web, so none \
                  of its tickets move. Either store it whole: `cd '/work/web'` then `owlshift \
                  init`, and give the app's client ID and secret; your owlshift.toml, your other \
                  stored keys and your tickets are kept. Or write through the Linear API key: \
-                 {delete}, whichever is there; {costs} Owlshift picks the project up again \
+                 {delete}, whichever is there; {costs} I pick the project up again \
                  within a minute."
             )
         );
         assert_eq!(
             notice(AppFaultKind::Refused, &own, false),
             format!(
-                "Linear refused the app Owlshift writes as for acme/web, or the API key it \
-                 checks the app with, so none of its tickets move. Either store them again: `cd \
+                "Linear refused the app I write as for acme/web, or the API key I \
+                 check the app with, so none of its tickets move. Either store them again: `cd \
                  '/work/web'` then `owlshift init --replace-secrets`, and give the app's client \
                  ID and secret, and a new API key if Linear revoked it; it asks again for each \
                  stored key, where Enter keeps it, and signs in to GitHub again; your \
@@ -1250,7 +1250,7 @@ mod tests {
         assert_eq!(
             notice(AppFaultKind::NoTeam("WEB".into()), &own, false),
             format!(
-                "The Linear app Owlshift writes as for acme/web does not see team WEB, as an \
+                "The Linear app I write as for acme/web does not see team WEB, as an \
                  app reaches the workspace's public teams only, so none of its tickets move. \
                  Either make team WEB a public team in Linear; nothing needs storing again. Or \
                  write through the Linear API key: {delete}; {costs}"
@@ -1265,8 +1265,8 @@ mod tests {
         assert_eq!(
             notice(AppFaultKind::Refused, &shared, false),
             format!(
-                "Linear refused the app Owlshift writes as for acme/web, or the API key it \
-                 checks the app with, from the keychain entries every project of this machine \
+                "Linear refused the app I write as for acme/web, or the API key I \
+                 check the app with, from the keychain entries every project of this machine \
                  shares, so none of its tickets move. {own_set}"
             )
         );
@@ -1280,7 +1280,7 @@ mod tests {
             assert!(!said.contains("--replace-secrets"), "{said}");
             assert!(said.contains("`owlshift init`"), "{said}");
             assert!(
-                said.ends_with("Owlshift picks the project up again within a minute."),
+                said.ends_with("I pick the project up again within a minute."),
                 "{said}"
             );
         }

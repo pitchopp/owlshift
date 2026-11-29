@@ -33,9 +33,9 @@ The secrets go to the system keychain, never to a file. On a machine where both 
 ```text
 Wrote ~/demo/owlshift.toml: review it, then commit it.
 Wrote ~/demo/tickets/DEMO-1/ticket.md as an example: replace its assignee `maintainer`, the ticket's decider, with your own name, then run `owlshift do DEMO-1`. Nothing is committed.
-The Markdown tracker serves one machine: run `owlshift do` and `owlshift continue` in a checkout. Owlshift commits none of its files, and the daemon does not serve it, so `owlshift start` refuses such a project. Format: https://github.com/pitchopp/owlshift/blob/main/docs/markdown-tracker.md
+The Markdown tracker serves one machine: run `owlshift do` and `owlshift continue` in a checkout. I commit none of its files, and the daemon does not serve it, so `owlshift start` refuses such a project. Format: https://github.com/pitchopp/owlshift/blob/main/docs/markdown-tracker.md
 No secret stored (--skip-secrets).
-Next: `owlshift doctor` checks git, the harnesses and the Claude Code token for agent runs; `owlshift do TICKET` runs a ticket.
+Next, before takeoff: `owlshift doctor` checks git, the harnesses and the Claude Code token for agent runs; `owlshift do TICKET` hands me a ticket.
 Nothing detected was run: `owlshift gate` runs the gate to check it.
 ```
 
@@ -50,7 +50,7 @@ owlshift doctor
 Each line is marked `✓` (fine), `!` (a warning, which never blocks `owlshift do`) or `✗` (a problem to fix first); the end of the report says why each problem matters and how to fix it. Run it again until it ends with `Ready`. On a fresh Debian 12 machine without Claude Code or a Secret Service, it ended with:
 
 ```text
-✗ Not ready: 2 problems to fix before `owlshift do`
+✗ Not ready: 2 problems to fix before takeoff
 
 1. Claude
    Why   `owlshift do` runs every agent in Claude Code, so it must be installed.
@@ -61,7 +61,7 @@ Each line is marked `✓` (fine), `!` (a warning, which never blocks `owlshift d
 2. Secrets
    Why   `owlshift do` reads the project's tracker and forge secrets in the
          system keychain before each run.
-   Fix   1) Unlock the system keychain and let Owlshift read it: the login
+   Fix   1) Unlock the system keychain and let me read it: the login
             keychain on macOS, the Secret Service on Linux, which must be
             running; nothing needs storing again
          2) owlshift doctor    (to check)
@@ -70,7 +70,7 @@ Each line is marked `✓` (fine), `!` (a warning, which never blocks `owlshift d
 Once fixed, the report ends with:
 
 ```text
-✓ Ready: nothing blocks `owlshift do`.
+✓ Ready. Hand me a ticket: `owlshift do TICKET`
 ```
 
 A few warnings are expected on a Markdown project and can be left: `drain admission` (`admitters` is not set; it serves the background service, which a Markdown project does not use), `forge reviewers` and `service`. The `sandbox` line must be `✓`: it says that agent runs are confined, with `sandbox-exec` on macOS or `bwrap` on Linux.
@@ -128,7 +128,7 @@ owlshift do DEMO-1
 A one-line change to the README took a little over a minute and about 0.28 USD of Claude usage. The run ended with:
 
 ```text
-Delivered: pull request #101 https://github.com/…/pull/101 (opened), checks not finished yet; the delivery report is on the ticket. Owlshift never merges: review and merge it.
+Delivered: pull request #101 https://github.com/…/pull/101 (opened), checks not finished yet; the delivery report is on the ticket. I never merge: review and merge it.
 ```
 
 Review the pull request and merge it yourself: Owlshift never merges unless you turn that on.

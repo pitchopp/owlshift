@@ -667,7 +667,7 @@ fn doctor_redirected_is_plain_text_by_section() {
     }
     assert!(shown.contains("  ✓ git "), "{shown}");
     assert!(shown.contains("  ✗ claude "), "{shown}");
-    assert!(shown.contains("to fix before `owlshift do`"), "{shown}");
+    assert!(shown.contains("to fix before takeoff"), "{shown}");
     assert!(shown.contains("owlshift doctor    (to check)"), "{shown}");
 }
 
@@ -2089,7 +2089,7 @@ fn logs_prints_the_events_of_every_ticket_or_one() {
     let output = owlshift(config_dir.path(), config_dir.path(), &["logs"]);
     assert!(output.status.success());
     assert!(
-        stderr(&output).contains("no event recorded yet"),
+        stderr(&output).contains("nothing in the log yet, in "),
         "{}",
         stderr(&output)
     );

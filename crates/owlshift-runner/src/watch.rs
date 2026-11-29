@@ -3369,8 +3369,7 @@ impl Watch<'_> {
         }
         let text = match &project {
             Project::Busy => {
-                "another command is working the project: watch looks again at its next pass"
-                    .to_owned()
+                "another command is working the project: I look again at my next pass".to_owned()
             }
             Project::Quarantined(_) => format!(
                 "a run's isolation check did not pass, so no ticket of the project is continued \
@@ -3388,13 +3387,13 @@ impl Watch<'_> {
                         .join(", ")
                 };
                 let mut text = if waiting.is_empty() {
-                    "no ticket's questions wait for an answer".to_owned()
+                    "no ticket's questions wait for an answer, so I keep watch".to_owned()
                 } else {
                     format!("questions wait for an answer on {}", list(waiting))
                 };
                 if !followed.is_empty() {
                     text.push_str(&format!(
-                        "; watch follows the pull requests of {}",
+                        "; I follow the pull requests of {}",
                         list(followed)
                     ));
                 }

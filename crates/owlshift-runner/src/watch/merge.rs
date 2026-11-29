@@ -642,7 +642,7 @@ impl Watch<'_> {
         self.line(
             out,
             &format!(
-                "{ticket}: pull request #{} {}: merged by Owlshift ({}) at {}{unchecked}, under \
+                "{ticket}: pull request #{} {}: merged by me ({}) at {}{unchecked}, under \
                  merge on green",
                 pr.number,
                 pr.url,
@@ -707,8 +707,8 @@ impl Watch<'_> {
         self.line(
             out,
             &format!(
-                "{ticket}: pull request #{} {} {} and waits for a person: Owlshift will not \
-                 merge it, as {reason}. Merge it yourself once you have read it",
+                "{ticket}: pull request #{} {} {} and waits for a person: I will not merge \
+                 it, as {reason}. Merge it yourself once you have read it",
                 pr.number,
                 pr.url,
                 merge::standing_words(no_checks)

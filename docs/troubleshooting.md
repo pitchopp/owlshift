@@ -15,23 +15,23 @@ Find what you see below, run the command it names, apply the fix. The quoted lin
 **What you see.** Each line of the report is marked `✓` (fine), `!` (a warning, which never blocks `owlshift do`) or `✗` (a problem); `·` is information. A report with a `✗` ends with:
 
 ```text
-✗ Not ready: 1 problem to fix before `owlshift do`
+✗ Not ready: 1 problem to fix before takeoff
 ```
 
-and then, for each `✗` line, a block with the reason (`Why`) and the steps (`Fix`). **The command that says why:** `owlshift doctor`; run it again after each fix until it ends with ``✓ Ready: nothing blocks `owlshift do`.`` The `✗` lines you meet first:
+and then, for each `✗` line, a block with the reason (`Why`) and the steps (`Fix`). **The command that says why:** `owlshift doctor`; run it again after each fix until it ends with `✓ Ready`. The `✗` lines you meet first:
 
 **The `sandbox` line, on Linux.** Every agent run is confined with `bwrap`, and Owlshift starts none without it.
 
 - `bwrap is not installed`: install bubblewrap, for example `sudo apt install bubblewrap`, or your distribution's package.
 - `bwrap cannot confine a trial run: <reason>`: the system refuses `bwrap` a user namespace. The fix block gives the command to run for the error (`bwrap --unshare-pid --ro-bind / / --dev /dev --proc /proc -- true`), and on Ubuntu 23.10 and later two commands that allow user namespaces for `bwrap` alone through an AppArmor profile: copy them from the block.
-- `this system has no sandbox Owlshift can use (sandbox-exec on macOS, bwrap on Linux)`: native Windows. Run Owlshift under WSL2, where it uses `bwrap`.
+- `this system has no sandbox I can use (sandbox-exec on macOS, bwrap on Linux)`: native Windows. Run Owlshift under WSL2, where it uses `bwrap`.
 
 On macOS the line is `agent runs are confined with sandbox-exec`; `sandbox-exec cannot confine a trial run: <reason>` is fixed by looking for what keeps it from running, such as a security tool or a device management profile; `/usr/bin/sandbox-exec is missing` is fixed by updating or reinstalling macOS.
 
 **The `secrets` line, on Linux and WSL2.** Owlshift keeps its secrets in a Secret Service such as GNOME Keyring, as macOS keeps them in the Keychain. A server or WSL2 without a desktop session runs none. The line reads `not checked: could not read the system keychain: <reason>`, and the block ends with:
 
 ```text
-Fix   1) Unlock the system keychain and let Owlshift read it: the login
+Fix   1) Unlock the system keychain and let me read it: the login
          keychain on macOS, the Secret Service on Linux, which must be
          running; nothing needs storing again
       2) owlshift doctor    (to check)

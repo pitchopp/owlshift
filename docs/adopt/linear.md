@@ -48,7 +48,7 @@ The secrets go to the system keychain, never to a file. Here is what it printed 
 Wrote ~/code/shop/owlshift.toml: review it, then commit it.
 No secret stored (--skip-secrets).
 The tracker was not checked (--skip-secrets): `owlshift doctor` checks it.
-Next: `owlshift doctor` checks git, the harnesses and the Claude Code token for agent runs; `owlshift do TICKET` runs a ticket.
+Next, before takeoff: `owlshift doctor` checks git, the harnesses and the Claude Code token for agent runs; `owlshift do TICKET` hands me a ticket.
 Nothing detected was run: `owlshift gate` runs the gate to check it.
 ```
 

@@ -115,8 +115,8 @@ team = {}
             |key| format!("the project whose `tracker.team` is {key}"),
         );
         Err(format!(
-            "{ticket} is not a ticket of team {team}, the project's `tracker.team`: Owlshift \
-             works on the project of the current directory, so run this from the checkout of \
+            "{ticket} is not a ticket of team {team}, the project's `tracker.team`: I work \
+             on the project of the current directory, so run this from the checkout of \
              {elsewhere}"
         ))
     }
@@ -272,7 +272,7 @@ pub fn workspace_teams(keychain: &Keychain, repo: Result<&Repo, &str>) -> Result
 fn stored_key(keychain: &Keychain, repo: Result<&Repo, &str>) -> Result<Secret, String> {
     let repo = repo.map_err(|reason| {
         format!(
-            "Owlshift keeps the Linear API key under a keychain account named by the project's \
+            "I keep the Linear API key under a keychain account named by the project's \
              GitHub repository, and {reason}"
         )
     })?;
@@ -347,7 +347,7 @@ fn tracker_states_check(
         Err(StatesError::NoKey) => {
             return fail(
                 format!("not checked: no Linear API key {place}"),
-                "`owlshift do` reads the ticket with the Linear API key Owlshift keeps in the \
+                "`owlshift do` reads the ticket with the Linear API key I keep in the \
                  system keychain, and doctor reads the team's workflow states with it.",
                 vec![super::linear_key_step(folder)],
             );
@@ -528,7 +528,7 @@ fn proposals_inbox_check(
         SUBJECT,
         detail,
         format!(
-            "{DOES_NOT_BLOCK} Owlshift cannot file the follow-ups it proposes, and `owlshift \
+            "{DOES_NOT_BLOCK} I cannot file the follow-ups I propose, and `owlshift \
              watch --drain` refuses to start, until a proposals inbox exists. {fix}"
         ),
     ))
@@ -575,12 +575,12 @@ fn tracker_identity_check(
         Ok(Some(user)) => Check::ok(
             Section::Project,
             SUBJECT,
-            format!("Owlshift writes on Linear as the app user `{}`", user.name),
+            format!("I write on Linear as the app user `{}`", user.name),
         ),
         Ok(None) => Check::warn(
             Section::Project,
             SUBJECT,
-            format!("no Linear app {place}: Owlshift writes through the API key"),
+            format!("no Linear app {place}: I write through the API key"),
             format!(
                 "{DOES_NOT_BLOCK} Linear does not notify a person of what their own API key \
                  writes, so a decider who holds the key learns of a question from this \

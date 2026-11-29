@@ -520,7 +520,7 @@ fn read_listed(
 fn precheck(what: &str, name: &str, listed: &Listed) -> Result<(), ReadError> {
     if let Some(target) = &listed.symref {
         return Err(ReadError::Invalid(format!(
-            "the {what} {name} is a symbolic ref to {target}, which Owlshift never writes"
+            "the {what} {name} is a symbolic ref to {target}, which I never write"
         )));
     }
     // Only [`listing`] answers `missing`: [`listed`]'s `for-each-ref` fails.

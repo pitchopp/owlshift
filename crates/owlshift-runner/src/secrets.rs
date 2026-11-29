@@ -34,7 +34,7 @@ use crate::refusal::resumed;
 /// stores nothing again. The words [`keychain_notice`] and `owlshift
 /// doctor`'s keychain fix share. Owlshift's runs are confined on macOS and
 /// Linux only, so the Windows store is not named.
-pub const UNLOCK_KEYCHAIN: &str = "Unlock the system keychain and let Owlshift read it: the \
+pub const UNLOCK_KEYCHAIN: &str = "Unlock the system keychain and let me read it: the \
      login keychain on macOS, the Secret Service on Linux, which must be running; nothing needs \
      storing again";
 
@@ -46,13 +46,13 @@ pub const UNLOCK_KEYCHAIN: &str = "Unlock the system keychain and let Owlshift r
 /// does not.
 pub fn keychain_notice(repo: &Repo, resumes: bool) -> String {
     let notice = format!(
-        "Owlshift cannot read the system keychain for {repo}, so none of its tickets move. \
+        "I cannot read the system keychain for {repo}, so none of its tickets move. \
          {UNLOCK_KEYCHAIN}."
     );
     resumed(
         notice,
         resumes,
-        "Owlshift tries again by itself and picks the project up again within a minute.",
+        "I try again by myself and pick the project up again within a minute.",
     )
 }
 
@@ -595,10 +595,10 @@ mod tests {
         let repo = Repo::parse("acme/web").unwrap();
         assert_eq!(
             keychain_notice(&repo, true),
-            "Owlshift cannot read the system keychain for acme/web, so none of its tickets move. \
-             Unlock the system keychain and let Owlshift read it: the login keychain on macOS, \
+            "I cannot read the system keychain for acme/web, so none of its tickets move. \
+             Unlock the system keychain and let me read it: the login keychain on macOS, \
              the Secret Service on Linux, which must be running; nothing needs storing again. \
-             Owlshift tries again by itself and picks the project up again within a minute."
+             I try again by myself and pick the project up again within a minute."
         );
         let typed = keychain_notice(&repo, false);
         assert!(typed.ends_with("nothing needs storing again."), "{typed}");

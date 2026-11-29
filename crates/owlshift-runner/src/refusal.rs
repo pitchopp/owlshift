@@ -64,7 +64,7 @@ enum Need {
 
 /// The sentence a notice ends with when the daemon tries its project again
 /// by itself (OWL-650): a command typed in a terminal drops it.
-pub(crate) const PICKED_UP_AGAIN: &str = "Owlshift picks the project up again within a minute.";
+pub(crate) const PICKED_UP_AGAIN: &str = "I pick the project up again within a minute.";
 
 /// `notice`, with `last` after it when `resumes`.
 pub(crate) fn resumed(mut notice: String, resumes: bool, last: &str) -> String {

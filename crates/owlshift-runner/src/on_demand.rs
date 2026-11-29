@@ -242,8 +242,7 @@ pub fn check_origin(url: &str) -> Result<Repo, String> {
         );
     }
     Repo::from_github_remote(url).map_err(|_| {
-        "the remote `origin` is not a github.com repository: Owlshift delivers to GitHub only"
-            .to_owned()
+        "the remote `origin` is not a github.com repository: I deliver to GitHub only".to_owned()
     })
 }
 
@@ -641,7 +640,7 @@ impl fmt::Display for Delivered {
             self.merge_said.lifted.as_deref(),
             "it",
         )
-        .unwrap_or_else(|| "Owlshift never merges: review and merge it.".to_owned());
+        .unwrap_or_else(|| "I never merge: review and merge it.".to_owned());
         write!(
             f,
             "Delivered: pull request #{} {} ({}), checks {verdict}; the delivery report is on \
@@ -967,8 +966,8 @@ impl fmt::Display for Stop {
                 match posted {
                     Ok(round) => write!(
                         f,
-                        "\nThe questions are on the ticket as round {round}: answer there, then \
-                         run `owlshift continue {ticket}`."
+                        "\nI left the questions on the ticket as round {round}; they'll be waiting \
+                         at breakfast. Answer there, then run `owlshift continue {ticket}`."
                     ),
                     Err(why) => write!(
                         f,
@@ -1009,9 +1008,10 @@ impl fmt::Display for Stop {
                 } else {
                     write!(
                         f,
-                        "Waiting: {decider} may still be writing. Their latest comment counts as \
-                         their answer once left unedited for {minutes}, at {counts_at}, or at \
-                         once if it ends with `go`. Run `owlshift continue {ticket}` then."
+                        "Waiting: {decider} may still be writing, so I hold off. Their latest \
+                         comment counts as their answer once left unedited for {minutes}, at \
+                         {counts_at}, or at once if it ends with `go`. Run `owlshift continue \
+                         {ticket}` then."
                     )
                 }
             }
@@ -1090,8 +1090,8 @@ impl fmt::Display for Stop {
             } => {
                 write!(
                     f,
-                    "Handed back: {ticket}'s work is a person's whole. Owlshift runs nothing more \
-                     on it until a person admits it again: {readmit}, after its HANDBACK comment, \
+                    "Handed back: {ticket}'s work is a person's whole. I run nothing more on it \
+                     until a person admits it again: {readmit}, after its HANDBACK comment, \
                      or `owlshift do {ticket}`."
                 )?;
                 if let Some(why) = unposted {
@@ -1187,7 +1187,7 @@ impl fmt::Display for Stop {
             } => write!(f, "Watching {ticket}: {seen}. {merge}"),
             Self::Watched { ticket, seen, .. } => write!(
                 f,
-                "Watching {ticket}: {seen}. Owlshift never merges: review and merge it."
+                "Watching {ticket}: {seen}. I never merge: review and merge it."
             ),
             Self::Ready { ticket } => write!(
                 f,
@@ -1260,7 +1260,7 @@ fn lost_refusal(ticket: &TicketId) -> Stop {
 
 fn nothing_to_continue(ticket: &TicketId) -> Stop {
     Stop::Refused(format!(
-        "nothing to continue: Owlshift keeps nothing on {ticket}; run `owlshift do {ticket}`"
+        "nothing to continue: I keep nothing on {ticket}; run `owlshift do {ticket}`"
     ))
 }
 
@@ -2905,7 +2905,7 @@ impl OnDemand<'_> {
         if state.status() == Status::Active(Stage::Ready) && p.handback.is_some() {
             return Err(Stop::Refused(format!(
                 "nothing to continue: {ticket} was handed back to a person, its work being a \
-                 person's whole; to give it back to Owlshift, {} after its HANDBACK comment, or \
+                 person's whole; to give it back to me, {} after its HANDBACK comment, or \
                  run `owlshift do {ticket}`",
                 intake::readmit(self.config)
             )));
@@ -3066,7 +3066,7 @@ impl OnDemand<'_> {
                         .harness(routing)
                         .sandbox_needs(&self.executor.agent)
                         .map_err(|_| {
-                            "its harness cannot run in Owlshift's sandbox on this machine: \
+                            "its harness cannot run in my sandbox on this machine: \
                              `owlshift doctor` says why"
                                 .to_owned()
                         })
@@ -3520,7 +3520,7 @@ impl OnDemand<'_> {
                     crate::merge::tell_merged(self, &ticket, pr, merging, (None, None), sink)
                         .map_err(|e| {
                             refused(
-                                "telling Owlshift's merge of the pull request on the ticket \
+                                "telling my merge of the pull request on the ticket \
                                  before keeping its end; the next read tells it",
                                 e,
                             )
@@ -8174,7 +8174,7 @@ impl OnDemand<'_> {
                 );
             }
             return Err(Stop::Refused(format!(
-                "{ticket} shows {stage:?} on the tracker, which is not a state Owlshift works \
+                "{ticket} shows {stage:?} on the tracker, which is not a state I work \
                  in: pull request #{} gets no repair while it stays there",
                 pr.number
             )));
@@ -8447,7 +8447,7 @@ impl OnDemand<'_> {
             .map_err(|e| refused("reading the ticket's branch", e))?;
         if !descends.success() {
             return Err(Stop::Refused(format!(
-                "the ticket's branch {} in Owlshift's checkout does not descend from {pushed}, \
+                "the ticket's branch {} in my checkout does not descend from {pushed}, \
                  its last push: no fix run starts on it",
                 p.branch
             )));
@@ -8795,8 +8795,8 @@ impl OnDemand<'_> {
             }) => {
                 let detail = format!(
                     "pull request #{} needs a rebase again after {} repairs of its delivery, the \
-                     most one delivery gets. Rebase it by hand and push, which ends Owlshift's \
-                     following of it",
+                     most one delivery gets. Rebase it by hand and push, which ends my following \
+                     of it",
                     pr.number,
                     state.repairs()
                 );
@@ -9251,7 +9251,7 @@ impl OnDemand<'_> {
             "pull request #{} still conflicts with {onto}, the base its last rebase was pushed \
              onto: a failed run of that rebase, counted with the ticket's other failed runs, and \
              no second rebase onto the same base head runs. Resolve the conflict by hand and \
-             push, which ends Owlshift's following of it",
+             push, which ends my following of it",
             pr.number
         );
         match state.apply(PIPELINE, Event::RunFailed) {
@@ -9526,7 +9526,7 @@ impl OnDemand<'_> {
                     && matches!(kind, RepairKind::Review { .. })
                 {
                     return Err(Stop::Delivery(format!(
-                        "the forge refused Owlshift's push of {commit} to {head}: {reason}; the \
+                        "the forge refused my push of {commit} to {head}: {reason}; the \
                          ticket stays at verify, and `owlshift continue {ticket}` pushes it again"
                     )));
                 }
@@ -9535,9 +9535,8 @@ impl OnDemand<'_> {
                         Ok(Transition::Parked { state, .. }) => state,
                         other => return Err(core_error(other)),
                     };
-                    let detail = format!(
-                        "the forge refused Owlshift's push of {commit} to {head}: {reason}"
-                    );
+                    let detail =
+                        format!("the forge refused my push of {commit} to {head}: {reason}");
                     return Err(self.park_with(
                         p,
                         &parked,
@@ -9551,7 +9550,7 @@ impl OnDemand<'_> {
                 }
                 return Err(Stop::Refused(format!(
                     "the push of {commit} to {head} was rejected ({reason}): the branch is no \
-                     longer at {pushed}, Owlshift's last push, so someone else pushed to it, and \
+                     longer at {pushed}, my last push, so someone else pushed to it, and \
                      watch stops following it at its next read"
                 )));
             }

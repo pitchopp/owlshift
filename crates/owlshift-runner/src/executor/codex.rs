@@ -93,14 +93,14 @@ impl fmt::Display for CodexRefusal {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Unconfined => f.write_str(
-                "Codex runs only inside Owlshift's read-only confinement, which keeps it from \
+                "Codex runs only inside my read-only confinement, which keeps it from \
                  writing the worktree once its own sandbox is off; this agent environment is \
                  not confined",
             ),
             Self::NoLogin(path) => write!(
                 f,
-                "Codex has no login file at {}: run `codex login`. Owlshift copies that file \
-                 into each run, so a login Codex keeps elsewhere, such as in the system \
+                "Codex has no login file at {}: run `codex login`. I copy that file into \
+                 each run, so a login Codex keeps elsewhere, such as in the system \
                  keyring, is not used",
                 path.display()
             ),

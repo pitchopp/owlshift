@@ -729,7 +729,7 @@ pub const TEAM_PAGE: &str = "https://github.com/pitchopp/owlshift/blob/main/docs
 
 /// The Markdown tracker's limits in one line, which `init` prints.
 pub const MARKDOWN_LIMITS: &str = "The Markdown tracker serves one machine: run `owlshift do` and `owlshift continue` in a \
-     checkout. Owlshift commits none of its files, and the daemon does not serve it, so \
+     checkout. I commit none of its files, and the daemon does not serve it, so \
      `owlshift start` refuses such a project.";
 
 /// The folder of the first ticket `init` writes for a Markdown project.
@@ -843,8 +843,8 @@ pub const LINEAR_APP_ID: SecretSpec = SecretSpec {
     per_project: true,
     label: "Linear app client ID",
     help: "optional: the client ID of the OAuth application a workspace admin creates in \
-           Linear's API settings, with client credentials on, so that Owlshift comments as its \
-           app user and Linear notifies the decider; leave it empty to comment through the API \
+           Linear's API settings, with client credentials on, so that I comment as its app \
+           user and Linear notifies the decider; leave it empty to comment through the API \
            key, whose holder Linear does not notify",
 };
 

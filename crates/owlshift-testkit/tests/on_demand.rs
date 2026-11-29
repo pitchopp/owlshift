@@ -4735,7 +4735,7 @@ fn an_answer_on_the_ticket_resumes_it_under_watch() {
         (&json!("read"), &json!("green"))
     );
     assert!(
-        lines.contains("watch follows the pull requests of DEMO-1"),
+        lines.contains("; I follow the pull requests of DEMO-1"),
         "{lines}"
     );
     for line in [
@@ -7886,11 +7886,11 @@ fn watch_follows_a_delivered_pull_request_until_it_is_merged() {
         "{lines}"
     );
     assert!(
-        lines.contains("watch follows the pull requests of DEMO-1"),
+        lines.contains("; I follow the pull requests of DEMO-1"),
         "{lines}"
     );
     assert!(
-        lines.ends_with("no ticket's questions wait for an answer\n"),
+        lines.ends_with("no ticket's questions wait for an answer, so I keep watch\n"),
         "{lines}"
     );
 }
@@ -9018,7 +9018,7 @@ fn a_red_no_run_fixes_and_a_refused_push_park_the_ticket() {
     );
     assert!(
         matches!(&outcome, Err(Stop::Parked { reason: ParkReason::Forge, detail, .. })
-            if detail.contains("the forge refused Owlshift's push")),
+            if detail.contains("the forge refused my push")),
         "{outcome:?}\n{printed}"
     );
     assert_eq!(bench.remote_branch().unwrap(), pushed);

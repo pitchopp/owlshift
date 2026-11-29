@@ -319,7 +319,7 @@ pub(crate) fn sign_in_again(account: &str, what: &str) -> String {
 /// notice says so; a command typed in a terminal does not.
 pub fn sign_in_notice(repo: &Repo, checkout: &Path, resumes: bool) -> String {
     let notice = format!(
-        "Owlshift can no longer reach GitHub for {repo}, so none of its tickets move. Sign in \
+        "I can no longer reach GitHub for {repo}, so none of its tickets move. Sign in \
          again: `cd {}` then `owlshift init`. It shows a code to enter on github.com; your \
          owlshift.toml, your other stored keys and your tickets are kept.",
         sh_quote(&checkout.display().to_string())
@@ -334,7 +334,7 @@ pub fn sign_in_notice(repo: &Repo, checkout: &Path, resumes: bool) -> String {
 /// and keeps an existing project file and the secrets already stored.
 pub fn no_token_notice(repo: &Repo, checkout: &Path, resumes: bool) -> String {
     let notice = format!(
-        "Owlshift has no GitHub sign-in for {repo}, so none of its tickets move. Sign in: `cd \
+        "I have no GitHub sign-in for {repo}, so none of its tickets move. Sign in: `cd \
          {}` then `owlshift init`. It shows a code to enter on github.com; your owlshift.toml, \
          your other stored keys and your tickets are kept.",
         sh_quote(&checkout.display().to_string())
@@ -781,14 +781,14 @@ mod tests {
         let folder = Path::new("/Users/ada/My Projects/web");
         assert_eq!(
             sign_in_notice(&repo, folder, true),
-            "Owlshift can no longer reach GitHub for acme/web, so none of its tickets move. Sign \
+            "I can no longer reach GitHub for acme/web, so none of its tickets move. Sign \
              in again: `cd '/Users/ada/My Projects/web'` then `owlshift init`. It shows a code \
              to enter on github.com; your owlshift.toml, your other stored keys and your \
-             tickets are kept. Owlshift picks the project up again within a minute."
+             tickets are kept. I pick the project up again within a minute."
         );
         let typed = sign_in_notice(&repo, folder, false);
         assert!(
-            !typed.contains("Owlshift picks the project up again within a minute."),
+            !typed.contains("I pick the project up again within a minute."),
             "{typed}"
         );
         assert!(typed.ends_with("your tickets are kept."), "{typed}");
@@ -837,10 +837,10 @@ mod tests {
         let folder = Path::new("/Users/ada/My Projects/web");
         assert_eq!(
             no_token_notice(&repo, folder, true),
-            "Owlshift has no GitHub sign-in for acme/web, so none of its tickets move. Sign in: \
+            "I have no GitHub sign-in for acme/web, so none of its tickets move. Sign in: \
              `cd '/Users/ada/My Projects/web'` then `owlshift init`. It shows a code to enter on \
              github.com; your owlshift.toml, your other stored keys and your tickets are kept. \
-             Owlshift picks the project up again within a minute."
+             I pick the project up again within a minute."
         );
         let typed = no_token_notice(&repo, Path::new("/tmp/ada's web"), false);
         assert!(typed.contains(r"`cd '/tmp/ada'\''s web'`"), "{typed}");

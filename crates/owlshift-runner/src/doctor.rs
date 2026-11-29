@@ -422,8 +422,8 @@ fn shown(path: &Path, home: Option<&Path>) -> String {
 
 fn git(system: &dyn System, home: Option<&Path>) -> Check {
     const SUBJECT: &str = "git";
-    const WHY: &str = "Owlshift runs every ticket in a git worktree and pushes its branch: nothing \
-                       runs without git.";
+    const WHY: &str = "I run every ticket in a git worktree and push its branch: nothing runs \
+                       without git.";
     let install = || Step::act("Install git: https://git-scm.com/downloads");
     let see_why = || Step::run_noting("git --version", "to see why it fails");
     let Some(path) = system.locate("git") else {
@@ -510,7 +510,7 @@ fn sandbox_check(system: &dyn System, home: Option<&Path>) -> Check {
 fn sandbox_fix(error: &SandboxError, home: Option<&Path>) -> (String, Vec<Step>) {
     match error {
         SandboxError::Unsupported => (
-            "this system has no sandbox Owlshift can use (sandbox-exec on macOS, bwrap on Linux)"
+            "this system has no sandbox I can use (sandbox-exec on macOS, bwrap on Linux)"
                 .to_owned(),
             vec![Step::act(
                 "On Windows, run Owlshift under WSL2, where it uses bwrap: \
@@ -618,8 +618,7 @@ fn apparmor_profile_printf() -> String {
 #[cfg(unix)]
 fn sentinel_check(status: &SentinelStatus) -> Check {
     const SUBJECT: &str = "sentinel";
-    const UNPROTECTED: &str =
-        "a hard kill of Owlshift would leave the processes it started running";
+    const UNPROTECTED: &str = "should I be killed hard, the processes I started would keep running";
     let why = |what: &str| {
         format!("{DOES_NOT_BLOCK} the sentinel is a best effort, not a guardrail. {what}")
     };
@@ -628,7 +627,7 @@ fn sentinel_check(status: &SentinelStatus) -> Check {
             Section::AgentIsolation,
             SUBJECT,
             format!(
-                "running (pid {pid}): a hard kill of Owlshift stops, best effort, the processes it started"
+                "running (pid {pid}): should I be killed hard, it stops, best effort, the processes I started"
             ),
         ),
         SentinelStatus::Stopped { pid } => Check::warn(
@@ -636,13 +635,13 @@ fn sentinel_check(status: &SentinelStatus) -> Check {
             SUBJECT,
             format!(
                 "stopped (pid {pid}), it reads nothing until continued: the system continues it \
-                 at Owlshift's end, a hard kill included, and it then stops, best effort, the \
-                 processes Owlshift started, unless its input fills first, in which case \
-                 Owlshift kills it and it stops nothing"
+                 at my end, a hard kill included, and it then stops, best effort, the \
+                 processes I started, unless its input fills first, in which case I kill it \
+                 and it stops nothing"
             ),
             why(
                 "It also stops nothing if it was stopped in its first milliseconds, before it \
-                 ignores SIGHUP, or, on Linux, if Owlshift's end leaves it to a subreaper in the \
+                 ignores SIGHUP, or, on Linux, if my end leaves it to a subreaper in the \
                  same session, where it stays stopped until something continues it. To restore \
                  it, look for what stops the `/bin/sh` process whose command line ends in \
                  `owlshift-sentinel`.",
@@ -662,8 +661,8 @@ fn sentinel_check(status: &SentinelStatus) -> Check {
             SUBJECT,
             format!("not running, it could not start: {UNPROTECTED}"),
             why(
-                "Check that `/bin/sh` runs; Owlshift printed why the sentinel could not start \
-                 on its standard error as it started.",
+                "Check that `/bin/sh` runs; I printed why the sentinel could not start on my \
+                 standard error as I started.",
             ),
         ),
     }
@@ -675,7 +674,7 @@ fn sentinel_check(status: &SentinelStatus) -> Check {
 #[cfg(unix)]
 fn sentinel_probe_check(probe: &SentinelProbe) -> Check {
     const SUBJECT: &str = "sentinel test";
-    const UNPROTECTED: &str = "a hard kill of Owlshift may leave the processes it started running";
+    const UNPROTECTED: &str = "should I be killed hard, the processes I started may keep running";
     let why = |what: &str| {
         format!("{DOES_NOT_BLOCK} the sentinel is a best effort, not a guardrail. {what}")
     };
@@ -731,7 +730,7 @@ fn agent_login_check(system: &dyn System) -> Check {
             format!("no token for agent runs {place}"),
             "Agent runs are confined and cannot reach the Keychain, where your own Claude Code \
              login lives, so they log in with a long-lived token of your subscription, which \
-             Owlshift keeps in the system keychain and hands to each run.",
+             I keep in the system keychain and hand to each run.",
             vec![
                 Step::run_noting(AGENT_LOGIN_COMMANDS[0], "prints a token"),
                 Step::run_noting(AGENT_LOGIN_COMMANDS[1], "paste the token when asked"),
@@ -741,7 +740,7 @@ fn agent_login_check(system: &dyn System) -> Check {
             Section::AgentIsolation,
             SUBJECT,
             format!("could not tell whether a token for agent runs is stored {place}: {error}"),
-            "Owlshift keeps the agent runs' Claude Code token in the system keychain, and \
+            "I keep the agent runs' Claude Code token in the system keychain, and \
              `owlshift do` reads it there before each run.",
             vec![Step::act(KEYCHAIN_FIX)],
         ),
@@ -785,7 +784,7 @@ fn codex_machine_config_check(system: &dyn System) -> Check {
         why.push_str(
             " the machine's Codex configuration is its administrator's, accepted as Claude \
              Code's managed settings are: its MCP servers start, and its hooks run with no trust \
-             prompt, in every Codex agent run, whatever Owlshift's flags. Remove them from the \
+             prompt, in every Codex agent run, whatever flags I pass. Remove them from the \
              file if agent runs should not have them.",
         );
     }
@@ -835,8 +834,8 @@ fn codex_requirements_check(system: &dyn System) -> Option<Check> {
             SUBJECT,
             detail,
             format!(
-                "{DOES_NOT_BLOCK} Codex reads this file before every run; Owlshift could not \
-                 tell whether it lets Codex agent runs start, which needs `{FULL_ACCESS}` in its \
+                "{DOES_NOT_BLOCK} Codex reads this file before every run; I could not tell \
+                 whether it lets Codex agent runs start, which needs `{FULL_ACCESS}` in its \
                  `allowed_sandbox_modes` if it has one."
             ),
         )
@@ -875,8 +874,8 @@ fn codex_requirements_check(system: &dyn System) -> Option<Check> {
             Section::AgentIsolation,
             SUBJECT,
             format!(
-                "{path} allows {allowed}, and a Codex agent run needs `{FULL_ACCESS}`, Owlshift \
-                 confining it in Codex's stead: every Codex agent run stops before it \
+                "{path} allows {allowed}, and a Codex agent run needs `{FULL_ACCESS}`, since I \
+                 confine it in Codex's stead: every Codex agent run stops before it \
                  starts{hooks}"
             ),
             harness_why(Harness::Codex),
@@ -1038,8 +1037,8 @@ fn codex_login_file_check(system: &dyn System, logged_in: Check, home: Option<&P
         harness_why(Harness::Codex),
         vec![Step::run_noting(
             harness::login_command(Harness::Codex),
-            "with Codex set to keep its login in auth.json, which Owlshift copies into each \
-             Codex run",
+            "with Codex set to keep its login in auth.json, which I copy into each Codex \
+             run",
         )],
     )
 }
@@ -1060,7 +1059,7 @@ fn login_check(system: &dyn System, harness: Harness, path: &Path, found: &str) 
     let (login, why) = match system.run(path, status_args, None) {
         Ok(out) => (
             harness::parse_login(harness, out.code, &out.stdout, &out.stderr),
-            "gave an answer Owlshift does not know",
+            "gave an answer I do not know",
         ),
         Err(RunError::TimedOut) => (Login::Unknown, "did not answer in time"),
         Err(RunError::Io(_)) => (Login::Unknown, "could not be run"),
@@ -1166,7 +1165,7 @@ fn file_check<T>(subject: &str, state: &FileState<T>, home: Option<&Path>) -> Ch
             Section::Project,
             subject,
             reason.clone(),
-            "Owlshift asks git for the root of the repository you are in, where the project's \
+            "I ask git for the root of the repository you are in, where the project's \
              owlshift.toml lives.",
             vec![Step::run_noting(
                 "git rev-parse --show-toplevel",
@@ -1889,8 +1888,8 @@ fn forge_reviewers_check(config: &Effective) -> Option<Check> {
             Check::warn(
                 Section::Project,
                 SUBJECT,
-                "no person of `[people]` has a forge login: no review on Owlshift's pull \
-                 requests is read",
+                "no person of `[people]` has a forge login: no review on my pull requests \
+                 is read",
                 format!(
                     "{DOES_NOT_BLOCK} to have the decider's reviews on a delivered pull request \
                      handled, give each person who reviews their forge login, as `forge = \
@@ -1913,7 +1912,7 @@ fn forge_reviewers_check(config: &Effective) -> Option<Check> {
         _ => Check::warn(
             Section::Project,
             SUBJECT,
-            "`[forge].reviewers` is not set: no review on Owlshift's pull requests is read",
+            "`[forge].reviewers` is not set: no review on my pull requests is read",
             format!(
                 "{DOES_NOT_BLOCK} to have the decider's reviews on a delivered pull request \
                  handled, map each forge login to its tracker account under `[forge]`, as \
@@ -2821,7 +2820,7 @@ fn secrets_check(found: &Result<ProjectSecrets, Unresolved>, folder: &Path) -> C
                 Section::Project,
                 SUBJECT,
                 format!("not checked: {reason}"),
-                "Owlshift keeps a project's tracker and forge secrets under keychain accounts \
+                "I keep a project's tracker and forge secrets under keychain accounts \
                  named by its GitHub repository, the one `origin` names, and `owlshift do` \
                  delivers to that repository.",
                 vec![Step::act(
@@ -2891,7 +2890,7 @@ fn secrets_check(found: &Result<ProjectSecrets, Unresolved>, folder: &Path) -> C
                 "{DOES_NOT_BLOCK} a shared account is the one every project of this machine \
                  used before secrets were kept per project, so another project's key or token \
                  may serve this one. Run `owlshift init --replace-secrets` in this repository to \
-                 store its own; Owlshift keeps the shared accounts for the projects that still \
+                 store its own; I keep the shared accounts for the projects that still \
                  read them."
             ),
         );
@@ -3084,7 +3083,7 @@ fn quarantine_check(system: &dyn System, config: &Effective, home: Option<&Path>
         said.join("; "),
         "A run's isolation check did not pass, or did not finish, so the project's dedicated \
          checkout may hold what it changed outside its worktree. Until a person clears the \
-         quarantine, Owlshift refuses the whole project on this machine: no ticket of it is \
+         quarantine, I refuse the whole project on this machine: no ticket of it is \
          run, continued, taken in or built.",
         vec![
             Step::act(format!("Look at what the quarantine names{folder}")),
@@ -3936,23 +3935,23 @@ mod tests {
         for (status, detail, hint) in [
             (
                 SentinelStatus::Ended("signal: 9 (SIGKILL)".into()),
-                "ended (signal: 9 (SIGKILL)): a hard kill of Owlshift would leave",
+                "ended (signal: 9 (SIGKILL)): should I be killed hard, the processes I started would",
                 "`owlshift-sentinel`",
             ),
             (
                 SentinelStatus::Stopped { pid: 4242 },
                 "stopped (pid 4242), it reads nothing until continued: the system continues it at \
-                 Owlshift's end, a hard kill included, and it then stops, best effort, the \
-                 processes Owlshift started, unless its input fills first, in which case Owlshift \
-                 kills it and it stops nothing",
+                 my end, a hard kill included, and it then stops, best effort, the processes I \
+                 started, unless its input fills first, in which case I kill it and it stops \
+                 nothing",
                 "stopped in its first milliseconds, before it ignores SIGHUP, or, on Linux, if \
-                 Owlshift's end leaves it to a subreaper in the same session, where it stays \
+                 my end leaves it to a subreaper in the same session, where it stays \
                  stopped until something continues it. To restore it, look for what stops the \
                  `/bin/sh` process",
             ),
             (
                 SentinelStatus::NotRunning,
-                "not running, it could not start: a hard kill of Owlshift would leave",
+                "not running, it could not start: should I be killed hard, the processes I started",
                 "Check that `/bin/sh` runs",
             ),
         ] {
@@ -3984,12 +3983,12 @@ mod tests {
         for (probe, detail, hint) in [
             (
                 SentinelProbe::Fails("the test group still ran 5000 ms".into()),
-                "the test group still ran 5000 ms: a hard kill of Owlshift may leave",
+                "the test group still ran 5000 ms: should I be killed hard, the processes I started",
                 "`kill -s KILL -- -<group>`",
             ),
             (
                 SentinelProbe::CannotStart("a test sentinel: no such file".into()),
-                "could not start a test sentinel: no such file: a hard kill",
+                "could not start a test sentinel: no such file: should I be killed hard",
                 "Check that `/bin/sh` runs",
             ),
         ] {
@@ -4153,7 +4152,7 @@ mod tests {
             ),
             (
                 Answer::Exit(0, "Signed in as ada@example.com\n", ""),
-                "unknown, `claude auth status --json` gave an answer Owlshift does not know",
+                "unknown, `claude auth status --json` gave an answer I do not know",
             ),
         ] {
             let system = logged_in(with_harnesses(with_git(FakeSystem::default())))
@@ -4444,7 +4443,7 @@ mod tests {
         assert_eq!(
             refused.detail,
             "/etc/codex/requirements.toml allows only `read-only`, and a Codex agent run needs \
-             `danger-full-access`, Owlshift confining it in Codex's stead: every Codex agent run \
+             `danger-full-access`, since I confine it in Codex's stead: every Codex agent run \
              stops before it starts; a managed hooks folder, `/etc/codex/hooks`"
         );
         assert_eq!(
@@ -5030,14 +5029,14 @@ states = { ready = "Todo", working = "Doing", needs_input = "Needs Input", revie
         assert_eq!(found.status, Status::Ok, "{found:?}");
         assert_eq!(
             found.detail,
-            "Owlshift writes on Linear as the app user `owlshiftbot`"
+            "I write on Linear as the app user `owlshiftbot`"
         );
         assert!(ready_to_run);
 
         let (none, ready_to_run) = identity(&ready());
         assert_eq!(none.status, Status::Warn, "{none:?}");
         assert!(
-            none.detail.ends_with("Owlshift writes through the API key"),
+            none.detail.ends_with("I write through the API key"),
             "{none:?}"
         );
         assert!(ready_to_run);
@@ -5654,7 +5653,7 @@ states = { ready = "Todo", working = "Doing", needs_input = "Asked", review = "R
         assert_eq!(warned.status, Status::Warn);
         assert_eq!(
             warned.detail,
-            "`[forge].reviewers` is not set: no review on Owlshift's pull requests is read"
+            "`[forge].reviewers` is not set: no review on my pull requests is read"
         );
         let (_dir, with) = project_tracked_by(&format!(
             "{tracker}\n[forge]\nreviewers = {{ ann-dev = \"u-ann\", bob = \"u-bob\" }}"
@@ -5684,7 +5683,7 @@ states = { ready = "Todo", working = "Doing", needs_input = "Asked", review = "R
         assert_eq!(warned.status, Status::Warn);
         assert_eq!(
             warned.detail,
-            "`[forge].reviewers` is not set: no review on Owlshift's pull requests is read"
+            "`[forge].reviewers` is not set: no review on my pull requests is read"
         );
     }
 

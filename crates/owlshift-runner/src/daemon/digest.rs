@@ -730,7 +730,7 @@ mod tests {
         );
         assert!(
             said.contains(
-                "acme/api waits for you: Owlshift can no longer reach GitHub for acme/api, so \
+                "acme/api waits for you: I can no longer reach GitHub for acme/api, so \
                  none of its tickets move. Sign in again: `cd '/home/ada/api'` then `owlshift \
                  init`."
             ),

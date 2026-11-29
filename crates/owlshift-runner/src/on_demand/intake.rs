@@ -232,7 +232,7 @@ pub(crate) fn before_handback(
     (gesture.at <= handed_back).then(|| {
         format!(
             "{ticket} was handed back to a person at {handed_back}, and its admission gesture \
-             {:?} at {} was made before: to give it back to Owlshift, {readmit}",
+             {:?} at {} was made before: to give it back to me, {readmit}",
             gesture.name, gesture.at
         )
     })
