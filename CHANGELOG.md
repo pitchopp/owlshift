@@ -2,6 +2,43 @@
 
 What changes in each release of Owlshift, newest first. Versions follow [Semantic Versioning](https://semver.org/). A release's notes on GitHub are its section below, and the release workflow refuses a tag whose version has none.
 
+## 0.3.1
+
+The gate gets an hour on a shared host, a base check no longer holds the project's other steps, a clean refresh merges with no agent run, and two opt-in settings let a project trust Owlshift's gate.
+
+### Upgrading
+
+Two defaults change what a runner does after the upgrade:
+
+- The gate's deadline is 60 minutes instead of 30, for every project, and the setup's share follows to 20 minutes. A gate that truly hangs now holds its run and its slot an hour (OWL-666).
+- A pull request on which no check runs merges on green once watch has read none on it for ten minutes, instead of waiting forever; the MERGED comment says no check ran (OWL-657).
+
+### Opt-in settings
+
+- `forge.publish_gate_status = true` sets the commit status `owlshift/gate` on each commit the runner pushes once its own gate passed on that tree, for a project's CI to skip the suite already run. The GitHub App or token then needs commit statuses (write) (OWL-665).
+- `policy.security_merge = "answered"` lets merge on green merge once the decider answered every question asked under `security`; a `risky` ticket's still waits for a person. Default: `"person"` (OWL-664).
+
+### Less waiting
+
+- A base check holds the project's lock only for short sections, so answered tickets no longer wait behind it (OWL-660).
+- A refresh git merges cleanly is merged by the runner, with no agent run and no gate; a conflict keeps the rebase run, whose gate the runner now runs once (OWL-655, OWL-659).
+- A yielded ticket is admitted again past its own pull request, so its refresh rebase runs (OWL-653). A rebase run whose result is refused is retried from its rebased commit (OWL-669).
+- A Build that leaves nothing to deliver parks, and a pull request the forge keeps refusing parks after one more try (OWL-662).
+- The daemon lifts its own pause once a retried watch is past its start (OWL-651).
+
+### Messages
+
+- A refused GitHub sign-in, a missing token or key, and a keychain that does not read now say what stops, the fix with the folder to run it from and the exact command, and what is kept; `doctor` gives the same fix (OWL-650, OWL-658).
+- A ticket of another team's tracker names the checkout to run from, not `owlshift do` whatever the command (OWL-675). A failed git command's summary keeps its cause line (OWL-652).
+
+### Fixes
+
+- Every GitHub App token refresh is traced, and a refresh is held through a macOS dark wake (OWL-649).
+- A hard kill during a process tree's start leaves no tree behind (OWL-673), and a sentinel no longer holds the web UI's port (OWL-671, OWL-672).
+- On macOS the web UI no longer refuses its run secret under load (OWL-674).
+- Test waits are bounded by the steps they span, so load alone fails fewer gates (OWL-667).
+- The web UI's tests read a process without `ps`, which a gate confined on macOS may not run (OWL-677).
+
 ## 0.3.0
 
 A ticket stuck behind another that has stopped no longer waits for it, a broken base is repaired before anything else, a plan can hold a person's steps, and `init` sets up many more stacks. Designed from a measure of 178 delivered tickets, where waiting on a collision was half of a ticket's time in flight (#593).
