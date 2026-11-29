@@ -231,11 +231,6 @@ static INSTALLED: Mutex<bool> = Mutex::new(false);
 ///
 /// It is a best effort, not a guarantee:
 ///
-/// - a start that fails after its root told the sentinel of itself, its
-///   program not executed, is withdrawn once the spawn returned: a kill
-///   between std's reap of that root and the withdrawal leaves its freed
-///   group id in the sentinel's list, which it kills at the end should
-///   another group have taken that id meanwhile;
 /// - once the sentinel is killed it protects nothing more, and it is not
 ///   restarted; [`sentinel_status`] tells whether it still runs, or is
 ///   stopped, without waiting on it;
@@ -246,9 +241,14 @@ static INSTALLED: Mutex<bool> = Mutex::new(false);
 ///   its first milliseconds, before its script ignores SIGHUP, dies of the
 ///   SIGHUP that comes with being continued;
 /// - the sentinel kills groups only, so a process that left its tree's group
-///   is not stopped, unlike with [`ProcessTree::kill`] (OWL-451); and a group
-///   id could in theory belong to another group by then, once the pid space
-///   wrapped around.
+///   is not stopped, unlike with [`ProcessTree::kill`] (OWL-451); and it
+///   kills them by their id, free again once a group's processes have all
+///   ended and been reaped. A group it kills could so in theory be
+///   another's, once the pid space wrapped around since that id was handed
+///   out: the group of a tree whose processes all ended before its handle
+///   was dropped, or of a start that failed after its root told the
+///   sentinel of itself, its root reaped by std before the withdrawal
+///   (OWL-676).
 ///
 /// Call it first thing in `main`, before another thread starts a process: on
 /// a system that has no `pipe2`, as macOS, a pipe is made close-on-exec just
