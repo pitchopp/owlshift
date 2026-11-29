@@ -1607,8 +1607,8 @@ fn render_base(out: &mut String, check: &Check) {
                 "  once fixed: `owlshift gate --at {}`, or the next commit on the default branch",
                 check.commit
             );
-            // OWL-670: where a person rebases what I do not, since a
-            // commit on the branch in my checkout quarantines.
+            // OWL-670: where a person rebases what Owlshift does not, since a
+            // commit on the branch in Owlshift's checkout quarantines.
             let _ = writeln!(
                 out,
                 "  an open pull request on it is not rebased by me: rebase it onto the \
