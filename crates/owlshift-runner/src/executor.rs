@@ -645,6 +645,13 @@ impl Executor {
         if needs.read_only {
             read_only_clear(&needs.writable, &paths)?;
         }
+        // A run that may write starts from the project's warm start
+        // (OWL-678), before anything of the run is in the worktree.
+        let warm_warnings = if needs.read_only {
+            Vec::new()
+        } else {
+            self.agent.warm().seed(&self.agent_git(), spec.worktree)
+        };
         // The run's own temporary folder: private to the user, removed when
         // `run` returns, after every process of the run is stopped.
         let temp = run_temp()?;
@@ -693,7 +700,7 @@ impl Executor {
         // The project's setup, before anything of the harness is prepared
         // (OWL-330): confined as the gate is, in the run's own temporary
         // folder, which the harness and the gate then share.
-        let mut warnings = Vec::new();
+        let mut warnings = warm_warnings;
         let mut setup = None;
         if brief.role == Role::Build && !spec.setup.is_empty() {
             let base_commit = self.resolve_commit(spec.main, spec.base)?;
@@ -1009,6 +1016,8 @@ impl Executor {
                     gated = Some(result.clone());
                 }
                 outcome = after_gate;
+            } else {
+                warnings.extend(self.agent.warm().publish(&self.agent_git(), spec.worktree));
             }
             gate = Some(report);
         }
@@ -1079,6 +1088,7 @@ impl Executor {
             spec.run_dir,
         );
         let mut gated = None;
+        let mut warnings = Vec::new();
         let outcome = match after_check(
             &report,
             || guarded.check(&self.git, spec),
@@ -1090,10 +1100,13 @@ impl Executor {
                 }
                 outcome
             }
-            None => Outcome::Finished {
-                result: Box::new(kept.clone()),
-                artifacts: ArtifactContents::default(),
-            },
+            None => {
+                warnings = self.agent.warm().publish(&self.agent_git(), spec.worktree);
+                Outcome::Finished {
+                    result: Box::new(kept.clone()),
+                    artifacts: ArtifactContents::default(),
+                }
+            }
         };
         log.finish();
         Ok(RunReport {
@@ -1110,7 +1123,7 @@ impl Executor {
             gate: Some(report),
             setup: None,
             gated,
-            warnings: Vec::new(),
+            warnings,
             followup_repairs: FollowupRepairs::default(),
             resumed: None,
             session: None,
@@ -1307,6 +1320,7 @@ impl Executor {
         if !findings.is_empty() {
             return Err(ExecutorError::Credentials(findings));
         }
+        let mut warnings = self.agent.warm().seed(&self.agent_git(), spec.worktree);
         let marks = siblings.map(Siblings::marks);
         let before = isolation::Snapshot::take(&self.git, spec.main, spec.worktree, spec.branch)
             .map_err(|e| ExecutorError::Snapshot(e.to_string()))?;
@@ -1331,7 +1345,20 @@ impl Executor {
             }
             _ => before.check(&self.git, spec.main, spec.worktree, spec.branch),
         });
-        Ok(GateRun { report, violations })
+        if report.passed() && violations.is_empty() {
+            warnings.extend(self.agent.warm().publish(&self.agent_git(), spec.worktree));
+        }
+        Ok(GateRun {
+            report,
+            violations,
+            warnings,
+        })
+    }
+
+    /// The runner's git run as the agent, for what it reads in a worktree a
+    /// run wrote: the warm start's listings (OWL-678).
+    fn agent_git(&self) -> Git {
+        self.git.as_agent(&self.agent)
     }
 
     /// The uncommitted paths of the ticket's kept `worktree`, read as the
@@ -1418,6 +1445,9 @@ pub struct GateRun {
     /// What the isolation check found after the gate, the gate's own
     /// breach included; empty when isolation held.
     pub violations: Vec<Violation>,
+    /// What the warm start skipped and why (OWL-678): never part of the
+    /// verdict.
+    pub warnings: Vec<String>,
 }
 
 impl GateRun {

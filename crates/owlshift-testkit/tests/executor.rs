@@ -821,6 +821,66 @@ fn a_job_a_setup_or_gate_command_left_does_not_outlive_the_gate() {
     assert!(run.passed(), "{:?} {:?}", run.report, run.violations);
 }
 
+/// OWL-678: a gate that passes fills the warm start's slot and one that
+/// fails does not; the next fresh gate worktree starts from the slot, and a
+/// slot whose lock stays held is a warning, the gate passing all the same.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[test]
+fn a_passing_gate_fills_the_warm_start_and_the_next_fresh_gate_starts_from_it() {
+    use owlshift_adapters::forge::Repo;
+    use owlshift_runner::warm::Warm;
+
+    let mut bench = Bench::new();
+    fs::write(bench.main.join(".git/info/exclude"), "target/\n").unwrap();
+    let repo = Repo::parse("acme/web").unwrap();
+    let warm = Warm::new(
+        Some(&bench.tmp.path().join("caches")),
+        &repo,
+        &["target".to_owned()],
+    )
+    .with_lock_wait(Duration::from_millis(100));
+    bench.executor.agent = bench.executor.agent.clone().with_warm(warm.clone());
+    let slot = warm.place().unwrap().join("slot");
+    let gate = |name: &str, command: &str| {
+        let commands = [command.to_owned()];
+        bench
+            .executor
+            .run_gate(&owlshift_runner::executor::GateSpec {
+                main: &bench.main,
+                worktree: &bench.tmp.path().join(name),
+                branch: name,
+                base: "origin/main",
+                run_dir: &bench.tmp.path().join(format!("{name}-run")),
+                commands: &commands,
+                setup: &[],
+            })
+            .unwrap()
+    };
+    let red = gate("red", "mkdir -p target && echo red > target/out && false");
+    assert!(!red.passed() && red.warnings.is_empty(), "{red:?}");
+    assert!(!slot.exists());
+    let green = gate("green", "mkdir -p target && echo green > target/out");
+    assert!(green.passed() && green.warnings.is_empty(), "{green:?}");
+    assert_eq!(
+        fs::read_to_string(slot.join("target/out")).unwrap(),
+        "green\n"
+    );
+
+    let warm_start = gate("next", "cat target/out");
+    assert!(warm_start.passed(), "{warm_start:?}");
+    assert!(warm_start.report.steps[0].output.contains("green"));
+
+    let held = fs::File::create(warm.place().unwrap().join("lock")).unwrap();
+    held.lock().unwrap();
+    let cold = gate("cold", "test ! -e target/out");
+    assert!(cold.passed(), "{cold:?}");
+    assert!(
+        cold.warnings.len() == 1 && cold.warnings[0].contains("locked"),
+        "{:?}",
+        cold.warnings
+    );
+}
+
 /// A harness that is a shell script, run in the worktree, whose driver
 /// reports a completed run ending on `message` with one `Write` refused, as
 /// Claude Code's driver reports a read-only run (OWL-323); logged in with

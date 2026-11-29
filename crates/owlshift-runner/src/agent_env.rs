@@ -53,6 +53,7 @@ use crate::executor::own_entry;
 use crate::run_caches::RunCaches;
 use crate::system::PROBE_TIMEOUT;
 use crate::ui::token::{ensure_dir, token_dir};
+use crate::warm::Warm;
 
 /// The environment an agent process gets, and the sandbox it runs in: see
 /// the module documentation.
@@ -74,6 +75,11 @@ pub struct AgentEnv {
     /// command alone, never among [`AgentEnv::vars`], which the runner's own
     /// git outside the sandbox gets too (`Git::as_agent`).
     run_caches: RunCaches,
+    /// The warm start of the project's worktrees (`stack.warm`, OWL-678):
+    /// the executor copies its slot into a worktree before a run or a gate,
+    /// outside the sandbox. Never in [`AgentEnv::policy`]: no command reads
+    /// or writes the slot.
+    warm: Warm,
     /// The web UI's token folder, `<data>/service/ui`, hidden from every
     /// command (OWL-467). [`AgentEnv::from_runner`], the constructor every
     /// production run and gate uses, sets it; a production path that built
@@ -146,6 +152,7 @@ impl AgentEnv {
             gate_env: declared.iter().map(|name| (*name).to_owned()).collect(),
             caches: Vec::new(),
             run_caches: RunCaches::default(),
+            warm: Warm::default(),
             ui_dir: None,
             confined: true,
         })
@@ -216,6 +223,18 @@ impl AgentEnv {
     /// The run caches, each a variable and its folder.
     pub fn run_caches(&self) -> &[(String, PathBuf)] {
         self.run_caches.folders()
+    }
+
+    /// The same environment, with the project's warm start (`stack.warm`,
+    /// OWL-678), which the sandbox never opens.
+    pub fn with_warm(mut self, warm: Warm) -> Self {
+        self.warm = warm;
+        self
+    }
+
+    /// The project's warm start.
+    pub fn warm(&self) -> &Warm {
+        &self.warm
     }
 
     /// The same environment, with nothing confined: the test bench's way to
@@ -1416,6 +1435,47 @@ mod tests {
             "{policy:?}"
         );
         assert_eq!(policy.writable, without.writable);
+    }
+
+    /// OWL-678: the warm start's slot, beside the run caches in their tree,
+    /// is neither read nor written by a command, under either profile.
+    #[cfg(unix)]
+    #[test]
+    fn the_warm_starts_slot_is_never_opened_to_a_command() {
+        let base = tempfile::tempdir().unwrap();
+        let base = std::fs::canonicalize(base.path()).unwrap();
+        let caches = base.join("caches");
+        let repo = owlshift_adapters::forge::Repo::parse("o/r").unwrap();
+        let tree = crate::run_caches::tree(&caches, &repo);
+        let warm = Warm::new(Some(&caches), &repo, &["target".to_owned()]);
+        let place = warm.place().unwrap().to_owned();
+        assert_eq!(place, tree.join(crate::warm::PLACE));
+        let agent = AgentEnv::new([("PATH".into(), OsString::from("/usr/bin:/bin"))])
+            .unwrap()
+            .with_run_caches(RunCaches::new(
+                caches.clone(),
+                vec![("CARGO_HOME".to_owned(), tree.join("cargo"))],
+            ))
+            .with_warm(warm);
+        for read_only in [false, true] {
+            let policy = agent.policy(&RunPaths {
+                workdir: base.join("wt"),
+                read_only,
+                ..RunPaths::default()
+            });
+            let opened = policy
+                .readable
+                .iter()
+                .chain(&policy.writable)
+                .chain(&policy.reopened)
+                .chain(&policy.temp);
+            for path in opened {
+                assert!(
+                    !path.starts_with(&place) && !place.starts_with(path),
+                    "{path:?} opens the slot: {policy:?}"
+                );
+            }
+        }
     }
 
     /// OWL-617: a run cache is written, but read only under the read-only

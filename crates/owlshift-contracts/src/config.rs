@@ -378,6 +378,18 @@ pub struct Stack {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     #[schemars(extend("maxProperties" = 16))]
     pub run_caches: BTreeMap<String, String>,
+    /// The folders a build writes, such as `target` for cargo, that a new
+    /// worktree starts with (OWL-678): the runner copies them, copy-on-write
+    /// where the file system can, from the last worktree whose gate passed,
+    /// then ages them below every source of the worktree, so only what was
+    /// built from the dependencies stays built. Paths from the repository's
+    /// root, `/` between their
+    /// parts, each a folder git ignores, none inside another or in `.git`,
+    /// at most [`MAX_WARM_FOLDERS`]. A file using it requires an Owlshift
+    /// that reads it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[schemars(extend("maxItems" = 8))]
+    pub warm: Vec<String>,
     /// The files whose text reaches agents as the project's rules, paths
     /// from the repository's root with `/` between folders, in order. Each is
     /// read at the base commit, taken whole, and must exist there; a blank
@@ -390,6 +402,9 @@ pub struct Stack {
 
 /// The most files [`Stack::rules`] may name.
 pub const MAX_RULE_FILES: usize = 32;
+
+/// The most folders [`Stack::warm`] may name.
+pub const MAX_WARM_FOLDERS: usize = 8;
 
 impl Stack {
     /// The names of [`Stack::gate_env`], as the agent environment takes them.
@@ -432,6 +447,37 @@ impl Stack {
     /// the entry and what is wrong with it.
     pub fn named_resources(&self) -> Result<NamedResources, String> {
         NamedResources::new(&self.resources).map_err(|error| error.to_string())
+    }
+
+    /// Checks [`Stack::warm`]: each a path from the repository's root as a
+    /// rule file's is ([`check_repository_path`]), none in `.git`, none
+    /// named twice or inside another, at most [`MAX_WARM_FOLDERS`].
+    fn check_warm(&self) -> Result<(), String> {
+        if self.warm.len() > MAX_WARM_FOLDERS {
+            return Err(format!(
+                "{} folders named, over the {MAX_WARM_FOLDERS} a worktree starts with",
+                self.warm.len()
+            ));
+        }
+        for (i, folder) in self.warm.iter().enumerate() {
+            check_repository_path(folder, "a folder")?;
+            if folder.split('/').any(|part| part == ".git") {
+                return Err(format!("{folder:?} lies in `.git`, which is git's own"));
+            }
+            let parts: Vec<&str> = folder.split('/').collect();
+            for other in &self.warm[..i] {
+                let theirs: Vec<&str> = other.split('/').collect();
+                if parts == theirs {
+                    return Err(format!("{folder:?} is named twice"));
+                }
+                if parts.starts_with(&theirs) || theirs.starts_with(&parts) {
+                    return Err(format!(
+                        "{folder:?} and {other:?} are one inside the other: name the outer one"
+                    ));
+                }
+            }
+        }
+        Ok(())
     }
 
     /// Checks [`Stack::setup`]: no command blank.
@@ -480,24 +526,7 @@ fn check_rule_paths(paths: &[&str], already: &[&str]) -> Result<(), String> {
         ));
     }
     for (i, path) in paths.iter().enumerate() {
-        if path.chars().any(char::is_control) {
-            return Err(format!(
-                "{path:?} holds a control character: name a file by its path"
-            ));
-        }
-        if path.contains('\\') {
-            return Err(format!("{path:?} holds `\\`: separate folders with `/`"));
-        }
-        if path.starts_with('/') {
-            return Err(format!(
-                "{path:?} starts with `/`: name a file from the repository's root"
-            ));
-        }
-        if path.split('/').any(|part| matches!(part, "" | "." | "..")) {
-            return Err(format!(
-                "{path:?} is not a file's path: no part of it may be empty, `.` or `..`"
-            ));
-        }
+        check_repository_path(path, "a file")?;
         if paths[..i].contains(path) {
             return Err(format!("{path:?} is named twice"));
         }
@@ -507,6 +536,32 @@ fn check_rule_paths(paths: &[&str], already: &[&str]) -> Result<(), String> {
                  name it in one list"
             ));
         }
+    }
+    Ok(())
+}
+
+/// Checks `path`, which names `what` (`"a file"`, `"a folder"`), as a path
+/// from the repository's root: `/` between its parts, none empty, `.` or
+/// `..`, no `\` or control character.
+fn check_repository_path(path: &str, what: &str) -> Result<(), String> {
+    if path.chars().any(char::is_control) {
+        return Err(format!(
+            "{path:?} holds a control character: name {what} by its path"
+        ));
+    }
+    if path.contains('\\') {
+        return Err(format!("{path:?} holds `\\`: separate folders with `/`"));
+    }
+    if path.starts_with('/') {
+        return Err(format!(
+            "{path:?} starts with `/`: name {what} from the repository's root"
+        ));
+    }
+    if path.split('/').any(|part| matches!(part, "" | "." | "..")) {
+        let kind = what.trim_start_matches("a ");
+        return Err(format!(
+            "{path:?} is not a {kind}'s path: no part of it may be empty, `.` or `..`"
+        ));
     }
     Ok(())
 }
@@ -1386,7 +1441,10 @@ impl ProjectConfig {
         check_names(&self.stack.gate_env_names()).map_err(gate_env_error)?;
         self.stack.check_run_caches().map_err(|reason| {
             ContractError::invalid(PROJECT, format!("stack.run_caches: {reason}"))
-        })
+        })?;
+        self.stack
+            .check_warm()
+            .map_err(|reason| ContractError::invalid(PROJECT, format!("stack.warm: {reason}")))
     }
 
     /// The project's gate policy (architecture section 4): `always_human`,
@@ -2972,6 +3030,33 @@ mod tests {
             assert!(
                 error.starts_with("invalid owlshift.toml: stack.run_caches: ")
                     && error.contains(says),
+                "{lines}: {error}"
+            );
+        }
+    }
+
+    /// OWL-678: `stack.warm` loads, renders and round-trips, and refuses a
+    /// path no folder of the repository can have, `.git`, a folder named
+    /// twice or inside another, and more than eight.
+    #[test]
+    fn warm_folders_load_and_refuse_what_no_worktree_holds() {
+        let config = project_with_stack("warm = [\"target\", \"web/.next\"]").unwrap();
+        assert_eq!(config.stack.warm, ["target", "web/.next"]);
+        assert_eq!(ProjectConfig::parse(&config.render()).unwrap(), config);
+        assert!(!project_with_stack("").unwrap().render().contains("warm"));
+        let nine: Vec<String> = (0..9).map(|i| format!("\"f{i}\"")).collect();
+        let nine = format!("warm = [{}]", nine.join(", "));
+        for (lines, says) in [
+            ("warm = [\"/target\"]", "starts with `/`"),
+            ("warm = [\"web/../target\"]", "not a folder's path"),
+            ("warm = [\".git/x\"]", "`.git`"),
+            ("warm = [\"target\", \"target\"]", "named twice"),
+            ("warm = [\"web\", \"web/target\"]", "one inside the other"),
+            (nine.as_str(), "over the 8"),
+        ] {
+            let error = project_with_stack(lines).unwrap_err().to_string();
+            assert!(
+                error.starts_with("invalid owlshift.toml: stack.warm: ") && error.contains(says),
                 "{lines}: {error}"
             );
         }

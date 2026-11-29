@@ -635,6 +635,14 @@
           "items": {
             "type": "string"
           }
+        },
+        "warm": {
+          "description": "The folders a build writes, such as `target` for cargo, that a new\nworktree starts with (OWL-678): the runner copies them, copy-on-write\nwhere the file system can, from the last worktree whose gate passed,\nthen ages them below every source of the worktree, so only what was\nbuilt from the dependencies stays built. Paths from the repository's\nroot, `/` between their\nparts, each a folder git ignores, none inside another or in `.git`,\nat most [`MAX_WARM_FOLDERS`]. A file using it requires an Owlshift\nthat reads it.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 8
         }
       },
       "additionalProperties": false,

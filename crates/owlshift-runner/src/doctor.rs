@@ -1331,17 +1331,20 @@ fn caches_check(system: &dyn System, config: &Effective, home: Option<&Path>) ->
     ))
 }
 
-/// The caches the project's runs write (OWL-617): the tree's path, what it
-/// holds and that deleting it empties it. A line when the loaded project
-/// file declares run caches or the tree is there; none when the
-/// repository is unknown. A failure where no run could start: no cache
-/// directory, or a tree on a path holding a space.
+/// The caches the project's runs write (OWL-617), and its warm start's copy
+/// in the same tree (`stack.warm`, OWL-678): the tree's path, what it holds,
+/// the warm start's share, and that deleting it empties it. A line when the
+/// loaded project file declares run caches or warm folders, or the tree is
+/// there; none when the repository is unknown. A failure where no run could
+/// start: no cache directory, or a tree on a path holding a space, while
+/// run caches are declared.
 fn run_caches_check(system: &dyn System, config: &Effective, home: Option<&Path>) -> Option<Check> {
     const SUBJECT: &str = "run caches";
     let FileState::Loaded { path, config, .. } = &config.project else {
         return None;
     };
     let declared = !config.stack.run_caches.is_empty();
+    let used = declared || !config.stack.warm.is_empty();
     let repo = system.origin_repo(path.parent().unwrap_or(path)).ok()?;
     let why = "No run and no gate starts while the caches `stack.run_caches` declares cannot be \
                made: the setup, the agents and the gate write them.";
@@ -1367,7 +1370,7 @@ fn run_caches_check(system: &dyn System, config: &Effective, home: Option<&Path>
         return Some(Check::fail(Section::Project, SUBJECT, error, why, fix()));
     }
     if !tree.is_dir() {
-        return declared.then(|| {
+        return used.then(|| {
             Check::info(
                 Section::Project,
                 SUBJECT,
@@ -1375,18 +1378,28 @@ fn run_caches_check(system: &dyn System, config: &Effective, home: Option<&Path>
             )
         });
     }
-    let size = crate::run_caches::size(&tree, crate::run_caches::SIZE_WALK_LIMIT);
-    let held = format!(
-        "{}{}",
-        if size.complete { "" } else { "at least " },
-        crate::run_caches::shown_size(size.bytes)
-    );
+    let held = |folder: &Path| {
+        let size = crate::run_caches::size(folder, crate::run_caches::SIZE_WALK_LIMIT);
+        format!(
+            "{}{}",
+            if size.complete { "" } else { "at least " },
+            crate::run_caches::shown_size(size.bytes)
+        )
+    };
+    let warm = tree.join(crate::warm::PLACE);
+    let warm_share = if warm.is_dir() {
+        format!(", the warm start's copy {} of it", held(&warm))
+    } else {
+        String::new()
+    };
+    let held = held(&tree);
     Some(Check::info(
         Section::Project,
         SUBJECT,
-        if declared {
+        if used {
             format!(
-                "{shown_tree} holds {held}; deleting it empties it, the next run makes it again"
+                "{shown_tree} holds {held}{warm_share}; deleting it empties it, the next run \
+                 makes it again"
             )
         } else {
             format!(
@@ -4572,6 +4585,18 @@ mod tests {
             detail(&bare)
                 .unwrap()
                 .contains("declares no run cache: delete it")
+        );
+        // OWL-678: the warm start's copy lies in the tree, and keeps it.
+        let warm = loaded("warm = [\"target\"]");
+        std::fs::create_dir_all(tree.join(".warm/slot/target")).unwrap();
+        std::fs::write(tree.join(".warm/slot/target/x"), "123").unwrap();
+        let held = detail(&warm).unwrap();
+        assert!(
+            held.ends_with(
+                "holds 8 B, the warm start's copy 3 B of it; deleting it empties it, the next \
+                 run makes it again"
+            ),
+            "{held}"
         );
         for system in [
             FakeSystem::default(),
