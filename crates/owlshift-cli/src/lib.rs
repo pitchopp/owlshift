@@ -388,7 +388,7 @@ pub fn main_with(
     #[cfg(unix)]
     if let Err(error) = owlshift_platform::process::stop_trees_when_killed() {
         eprintln!(
-            "owlshift: cannot start its sentinel, a running probe would outlive a hard kill: {error}"
+            "owlshift: I cannot start my sentinel, a running probe would outlive a hard kill: {error}"
         );
     }
     let matches = Cli::command().long_version(long_version()).get_matches();

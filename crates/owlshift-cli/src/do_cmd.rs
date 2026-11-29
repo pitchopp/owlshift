@@ -1102,18 +1102,18 @@ fn finish(
             SentinelStatus::Stopped { .. } => {
                 let _ = writeln!(
                     stderr,
-                    "owlshift: warning: its sentinel is stopped at the end of this run: the \
-                     system continues it as Owlshift ends, and it then stops, best effort, the \
-                     processes Owlshift started, unless it was stopped in its first milliseconds \
-                     (before it ignores SIGHUP) or, on Linux, Owlshift's end leaves it to a \
-                     subreaper in the same session"
+                    "owlshift: warning: my sentinel is stopped at the end of this run: the \
+                     system continues it as I end, and it then stops, best effort, the \
+                     processes I started, unless it was stopped in its first milliseconds \
+                     (before it ignores SIGHUP) or, on Linux, my end leaves it to a subreaper \
+                     in the same session"
                 );
             }
             SentinelStatus::Ended(how) => {
                 let _ = writeln!(
                     stderr,
-                    "owlshift: warning: its sentinel ended during this run ({}): a hard kill of \
-                     Owlshift would have left the processes it started running",
+                    "owlshift: warning: my sentinel ended during this run ({}): had I been killed \
+                     hard, the processes I started would have kept running",
                     printable(&how)
                 );
             }
@@ -1265,8 +1265,8 @@ mod tests {
             finish_refused(SentinelStatus::Ended("signal: 9 (SIGKILL)".to_owned()));
         assert_eq!(
             stderr,
-            "owlshift: warning: its sentinel ended during this run (signal: 9 (SIGKILL)): a hard \
-             kill of Owlshift would have left the processes it started running\n"
+            "owlshift: warning: my sentinel ended during this run (signal: 9 (SIGKILL)): had I \
+             been killed hard, the processes I started would have kept running\n"
         );
         // The outcome still follows.
         assert_eq!(stdout, "\nNot run: no ticket\n");
@@ -1281,11 +1281,10 @@ mod tests {
         let (code, stdout, stderr) = finish_refused(SentinelStatus::Stopped { pid: 4242 });
         assert_eq!(
             stderr,
-            "owlshift: warning: its sentinel is stopped at the end of this run: the system \
-             continues it as Owlshift ends, and it then stops, best effort, the processes \
-             Owlshift started, unless it was stopped in its first milliseconds (before it \
-             ignores SIGHUP) or, on Linux, Owlshift's end leaves it to a subreaper in the same \
-             session\n"
+            "owlshift: warning: my sentinel is stopped at the end of this run: the system \
+             continues it as I end, and it then stops, best effort, the processes I started, \
+             unless it was stopped in its first milliseconds (before it ignores SIGHUP) or, on \
+             Linux, my end leaves it to a subreaper in the same session\n"
         );
         assert_eq!(stdout, "\nNot run: no ticket\n");
         assert_eq!(code, ExitCode::FAILURE);
@@ -1537,7 +1536,7 @@ mod refusals {
         assert!(
             served
                 .message
-                .ends_with("Owlshift picks the project up again within a minute."),
+                .ends_with("I pick the project up again within a minute."),
             "{served}"
         );
         let typed = said(false, Mode::Watch);

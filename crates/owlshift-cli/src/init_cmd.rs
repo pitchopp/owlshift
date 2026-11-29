@@ -248,8 +248,8 @@ pub fn run(args: &Args, config: &Effective) -> ExitCode {
         }
         if !asked {
             println!(
-                "Owlshift keeps these in the system keychain, never in a file. Input is hidden; \
-                 leave one empty to skip it."
+                "I keep these in the system keychain, never in a file. Input is hidden; leave \
+                 one empty to skip it."
             );
             asked = true;
         }
@@ -311,8 +311,8 @@ pub fn run(args: &Args, config: &Effective) -> ExitCode {
     if let Err(reason) = &repo {
         for spec in &unnamed {
             eprintln!(
-                "owlshift: not stored: the {}: Owlshift keeps it under a keychain account named \
-                 by the project's GitHub repository, and {reason}.",
+                "owlshift: not stored: the {}: I keep it under a keychain account named by the \
+                 project's GitHub repository, and {reason}.",
                 spec.label
             );
         }
@@ -592,8 +592,8 @@ fn replace_agent_token() -> ExitCode {
         Err(error) => return fail(&error.to_string()),
     };
     println!(
-        "Owlshift keeps it in the system keychain, never in a file. Input is hidden; leave it \
-         empty to keep the token stored."
+        "I keep it in the system keychain, never in a file. Input is hidden; leave it empty \
+         to keep the token stored."
     );
     let mut ask = |one: &Wanted| {
         println!("{}: {}.", one.spec.label, one.spec.help);
@@ -922,13 +922,11 @@ fn linear_app(
                 own.of(LINEAR_APP_ID_ACCOUNT).to_owned(),
                 own.of(LINEAR_APP_SECRET_ACCOUNT).to_owned(),
             ]);
-            println!(
-                "Stored the Linear app's client ID and secret: Owlshift comments as its app user."
-            );
+            println!("Stored the Linear app's client ID and secret: I comment as its app user.");
         }
         AppStored::Kept => println!("Kept the Linear app's client ID and secret already stored."),
         AppStored::Skipped => println!(
-            "No Linear app: Owlshift comments through the Linear API key, and Linear does not \
+            "No Linear app: I comment through the Linear API key, and Linear does not \
              notify that key's holder of those comments."
         ),
         AppStored::Incomplete => {
@@ -1022,8 +1020,8 @@ fn report_example(root: &std::path::Path) {
 /// fails before here (a secret missing or refused) ends with its own error.
 fn next_steps() -> ExitCode {
     println!(
-        "Next: `owlshift doctor` checks git, the harnesses and the Claude Code token for agent runs; `owlshift do TICKET` runs \
-         a ticket."
+        "Next, before takeoff: `owlshift doctor` checks git, the harnesses and the Claude Code \
+         token for agent runs; `owlshift do TICKET` hands me a ticket."
     );
     println!("Nothing detected was run: `owlshift gate` runs the gate to check it.");
     ExitCode::SUCCESS

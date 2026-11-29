@@ -110,7 +110,7 @@ impl OnDemand<'_> {
         };
         let dispatched = resolve(&p.base.commit).ok_or_else(|| {
             format!(
-                "{}, the base commit the ticket was dispatched on, is not in Owlshift's checkout",
+                "{}, the base commit the ticket was dispatched on, is not in my checkout",
                 p.base.commit
             )
         })?;

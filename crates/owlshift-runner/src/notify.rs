@@ -140,11 +140,11 @@ pub fn blocker_line(ticket: &TicketId, stop: &Stop) -> Option<String> {
             ),
         },
         Stop::NotKept { landed, .. } => {
-            const NOT_KEPT: &str = "Owlshift's state was not kept";
+            const NOT_KEPT: &str = "my state was not kept";
             let (what, lost) = match landed {
                 Landed::Resume => (
                     "a resume is on the ticket",
-                    "Owlshift's state was not kept, so Build did not resume",
+                    "my state was not kept, so Build did not resume",
                 ),
                 Landed::Questions => ("questions wait for an answer on the ticket", NOT_KEPT),
                 Landed::PremiseFalse => (
@@ -156,7 +156,7 @@ pub fn blocker_line(ticket: &TicketId, stop: &Stop) -> Option<String> {
                 Landed::Parked => ("the ticket is parked: a person must look", NOT_KEPT),
                 Landed::ParkedUnposted => (
                     "the ticket is parked: a person must look",
-                    "its PARKED comment was not posted and Owlshift's state was not kept",
+                    "its PARKED comment was not posted and my state was not kept",
                 ),
                 Landed::Intake => (
                     "the intake's verdict is on the ticket",
@@ -574,37 +574,37 @@ mod tests {
             ),
             (
                 not_kept(Landed::Questions),
-                "OWL-7: questions wait for an answer on the ticket, but Owlshift's state was \
+                "OWL-7: questions wait for an answer on the ticket, but my state was \
                  not kept; see the terminal",
             ),
             (
                 not_kept(Landed::PremiseFalse),
                 "OWL-7: the run found the ticket's premise false; a decision waits on the \
-                 ticket, but Owlshift's state was not kept; see the terminal",
+                 ticket, but my state was not kept; see the terminal",
             ),
             (
                 not_kept(Landed::Reask),
-                "OWL-7: questions were asked again on the ticket, but Owlshift's state was not \
+                "OWL-7: questions were asked again on the ticket, but my state was not \
                  kept; see the terminal",
             ),
             (
                 not_kept(Landed::Reply),
-                "OWL-7: the decider's question has a reply on the ticket, but Owlshift's state \
+                "OWL-7: the decider's question has a reply on the ticket, but my state \
                  was not kept; see the terminal",
             ),
             (
                 not_kept(Landed::Parked),
-                "OWL-7: the ticket is parked: a person must look, but Owlshift's state was not \
+                "OWL-7: the ticket is parked: a person must look, but my state was not \
                  kept; see the terminal",
             ),
             (
                 not_kept(Landed::ParkedUnposted),
                 "OWL-7: the ticket is parked: a person must look, but its PARKED comment was not \
-                 posted and Owlshift's state was not kept; see the terminal",
+                 posted and my state was not kept; see the terminal",
             ),
             (
                 not_kept(Landed::Resume),
-                "OWL-7: a resume is on the ticket, but Owlshift's state was not kept, so Build \
+                "OWL-7: a resume is on the ticket, but my state was not kept, so Build \
                  did not resume; see the terminal",
             ),
         ];

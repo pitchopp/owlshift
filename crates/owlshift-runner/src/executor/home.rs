@@ -106,7 +106,7 @@ pub(super) fn write_back(
     }
     match fs::symlink_metadata(&seeded.source) {
         Ok(meta) if meta.file_type().is_symlink() => {
-            return dropped("it is a symbolic link, which Owlshift does not replace".to_owned());
+            return dropped("it is a symbolic link, which I do not replace".to_owned());
         }
         Ok(_) => {}
         Err(error) => return dropped(error.to_string()),

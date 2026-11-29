@@ -102,7 +102,7 @@ kind = \"markdown\"
                 SUBJECT,
                 format!("the ready state is {triage:?}, the stage proposals are filed at"),
                 format!(
-                    "{DOES_NOT_BLOCK} Owlshift cannot file the follow-ups it proposes, since a \
+                    "{DOES_NOT_BLOCK} I cannot file the follow-ups I propose, since a \
                  proposal there would enter the queue without a person. Name another \
                  state under `[tracker].states.ready`."
                 ),

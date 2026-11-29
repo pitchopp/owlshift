@@ -159,7 +159,7 @@ impl OnDemand<'_> {
             .map_err(|e| refused(&format!("reading the stage of {ticket}"), e))?;
         if !repairs_in(stage, &self.config.tracker.states) {
             return Err(Stop::Refused(format!(
-                "{ticket} shows {stage:?} on the tracker, which is not a state Owlshift works \
+                "{ticket} shows {stage:?} on the tracker, which is not a state I work \
                  in: the steps for a person of pull request #{} wait while it stays there",
                 pr.number
             )));

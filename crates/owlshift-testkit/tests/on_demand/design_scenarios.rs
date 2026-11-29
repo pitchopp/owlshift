@@ -3063,7 +3063,7 @@ fn a_run_in_flight_is_not_resumed_and_its_ticket_is_resumed_once_it_ends() {
     assert!(matches!(&outcomes[..], [Ok(_)]), "{outcomes:?}\n{lines}");
     assert_eq!(
         lines
-            .matches("another command is working the project: watch looks again at its next pass")
+            .matches("another command is working the project: I look again at my next pass")
             .count(),
         1,
         "{lines}"

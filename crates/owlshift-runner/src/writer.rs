@@ -189,14 +189,14 @@ fn merges_unheld(switch: MergeSwitch, held: Option<&str>, it: &str) -> Option<St
     match (switch, held) {
         (MergeSwitch::Never, _) => None,
         (_, Some(held)) => Some(format!(
-            "Owlshift will not merge {it}: {held}. Review and merge it yourself."
+            "I will not merge {it}: {held}. Review and merge it yourself."
         )),
         (MergeSwitch::All, None) => Some(format!(
-            "Owlshift merges {it} once it is green, or once no check has run on it for 10 \
+            "I merge {it} once it is green, or once no check has run on it for 10 \
              minutes, unless a person must judge it first (merge on green)."
         )),
         (MergeSwitch::Labeled, None) => Some(format!(
-            "Owlshift merges {it} once it is green, or once no check has run on it for 10 \
+            "I merge {it} once it is green, or once no check has run on it for 10 \
              minutes, only if the ticket carries the label `{MERGE_LABEL}` (merge on green); \
              otherwise review and merge it."
         )),
@@ -9005,14 +9005,14 @@ Reply `Q1: B`, `ok` to take every recommendation, or in your own words.
             (
                 MergeSwitch::All,
                 format!(
-                    "Owlshift merges {pr_link} once it is green, or once no check has run on it \
+                    "I merge {pr_link} once it is green, or once no check has run on it \
                      for 10 minutes, unless a person must judge it first (merge on green)."
                 ),
             ),
             (
                 MergeSwitch::Labeled,
                 format!(
-                    "Owlshift merges {pr_link} once it is green, or once no check has run on it \
+                    "I merge {pr_link} once it is green, or once no check has run on it \
                      for 10 minutes, only if the ticket carries the label `owlshift:merge` \
                      (merge on green); otherwise review and merge it."
                 ),
@@ -9032,9 +9032,8 @@ Reply `Q1: B`, `ok` to take every recommendation, or in your own words.
             report.merge = switch;
             report.merge_held = Some(held.to_owned());
             let body = report.render();
-            let says = format!(
-                "- Owlshift will not merge {pr_link}: {held}. Review and merge it yourself.\n"
-            );
+            let says =
+                format!("- I will not merge {pr_link}: {held}. Review and merge it yourself.\n");
             assert!(body.contains(&says), "{switch:?}: {body}");
         }
         assert_eq!(

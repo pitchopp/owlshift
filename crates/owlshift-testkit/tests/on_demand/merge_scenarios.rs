@@ -77,7 +77,7 @@ fn labeled_merges_once_its_label_is_on_and_no_question_is_kept_for_a_person() {
     let report = bench.comments().into_iter().next().unwrap();
     assert!(
         report.contains(
-            "Owlshift merges [#1](https://github.com/demo/project/pull/1) once it is green, or \
+            "I merge [#1](https://github.com/demo/project/pull/1) once it is green, or \
              once no check has run on it for 10 minutes, only if the ticket carries the label \
              `owlshift:merge` (merge on green); otherwise review and merge it."
         ),
@@ -180,7 +180,7 @@ fn labeled_merges_once_its_label_is_on_and_no_question_is_kept_for_a_person() {
         waits_for_a_person(&bench),
         [json!("unlabeled"), json!("unanswered")]
     );
-    assert!(lines.contains("merged by Owlshift (squash)"), "{lines}");
+    assert!(lines.contains("merged by me (squash)"), "{lines}");
 }
 
 /// The `blocker` of each `merge_waits` event (OWL-464).
@@ -229,7 +229,7 @@ fn a_question_kept_for_a_person_is_said_at_delivery_and_once_at_watch() {
                 `person`). Review and merge it yourself.";
     assert!(
         line.to_string()
-            .ends_with(&format!("Owlshift will not merge it: {held}")),
+            .ends_with(&format!("I will not merge it: {held}")),
         "{line}"
     );
     let report = bench
@@ -239,7 +239,7 @@ fn a_question_kept_for_a_person_is_said_at_delivery_and_once_at_watch() {
         .unwrap();
     assert!(
         report.contains(&format!(
-            "Owlshift will not merge [#1](https://github.com/demo/project/pull/1): {held}"
+            "I will not merge [#1](https://github.com/demo/project/pull/1): {held}"
         )),
         "{report}"
     );
@@ -281,8 +281,8 @@ fn a_question_kept_for_a_person_is_said_at_delivery_and_once_at_watch() {
     assert_eq!(told.len(), 1, "{notified:?}");
     assert!(
         told[0].starts_with(
-            "DEMO-1: pull request #1 is green and waits for a person: Owlshift will not merge \
-             it, as question Q1 of round 1 was asked under `security`"
+            "DEMO-1: pull request #1 is green and waits for a person: I will not merge it, \
+             as question Q1 of round 1 was asked under `security`"
         ),
         "{told:?}"
     );
@@ -636,8 +636,8 @@ fn a_head_no_check_ran_on_whose_commit_skips_ci_is_kept_for_a_person() {
     assert_eq!(notified.len(), 1, "{notified:?}");
     assert!(
         notified[0].contains(
-            "pull request #1 has had no check for 10 minutes and waits for a person: Owlshift \
-             will not merge it, as no check ran on its head, and a commit of it asks CI to skip it"
+            "pull request #1 has had no check for 10 minutes and waits for a person: I will \
+             not merge it, as no check ran on its head, and a commit of it asks CI to skip it"
         ),
         "{notified:?}"
     );
@@ -1394,8 +1394,8 @@ fn owed_follow_ups_the_tracker_refuses_hold_neither_the_refresh_nor_the_merge() 
         (&json!("merge_owes_first"), &json!(first_push), &json!(true))
     );
     let line = "DEMO-1: pull request #1 is green and not merged yet: the ticket owes its \
-                DELIVERY report on the tracker, which comes first. Owlshift tries again at each \
-                pass, then gets it a refresh rebase or merges it";
+                DELIVERY report on the tracker, which comes first. I try again at each pass, \
+                then get it a refresh rebase or merge it";
     assert_eq!(lines.matches(line).count(), 1, "{lines}");
     let rebased = refreshes_merged(&bench);
     assert_eq!(rebased.len(), 1, "{rebased:?}\n{lines}");

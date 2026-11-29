@@ -43,7 +43,7 @@ pub const MINIMUM_GIT_VERSION: &str = "2.39.0";
 /// refusal of a run on an older git both say it.
 pub(crate) fn git_floor_reason() -> String {
     format!(
-        "Owlshift needs git {MINIMUM_GIT_VERSION} or later: every `owlshift do` reads origin's \
+        "I need git {MINIMUM_GIT_VERSION} or later: every `owlshift do` reads origin's \
          default branch with `git symbolic-ref --no-recurse`, which older gits refuse."
     )
 }

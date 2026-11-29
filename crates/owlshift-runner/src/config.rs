@@ -475,7 +475,7 @@ impl ConfigReport {
             String::new(),
         ];
         if self.entries.is_empty() {
-            lines.push("No configuration value is set.".to_owned());
+            lines.push("No configuration value is set: I run on my defaults.".to_owned());
         }
         for entry in &self.entries {
             lines.push(format!("{} = {}  ({})", entry.key, entry.value, entry.file));
@@ -783,7 +783,10 @@ mod tests {
             personal: FileState::Absent(personal),
         };
         assert!(bare.report().entries.is_empty());
-        assert!(bare.to_string().contains("No configuration value is set."));
+        assert!(
+            bare.to_string()
+                .contains("No configuration value is set: I run on my defaults.")
+        );
     }
 
     #[test]

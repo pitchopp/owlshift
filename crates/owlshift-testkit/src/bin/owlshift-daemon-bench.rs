@@ -284,13 +284,13 @@ fn run_drain(data: &Path, repo: &str) -> ExitCode {
     let mut open = || {
         if bench.join("refused").exists() {
             return Err(Refusal::from(
-                "the Linear app Owlshift writes as cannot be used: Linear refused the app's \
+                "the Linear app I write as cannot be used: Linear refused the app's \
                  token request: HTTP 400, invalid_client",
             ));
         }
         if bench.join("offline").exists() {
             return Err(Refusal::unreachable(
-                "the Linear app Owlshift writes as cannot be used: Linear's token endpoint: io: \
+                "the Linear app I write as cannot be used: Linear's token endpoint: io: \
                  failed to lookup address information",
             ));
         }

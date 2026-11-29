@@ -281,7 +281,7 @@ impl fmt::Display for NoAgentLogin {
                 f,
                 "Claude Code has no login for agent runs. Agent runs are confined and cannot \
                  reach the Keychain, so they log in with a long-lived token of your \
-                 subscription, kept by Owlshift in the system keychain (service `owlshift`, \
+                 subscription, which I keep in the system keychain (service `owlshift`, \
                  account `{CLAUDE_AGENT_ACCOUNT}`): {AGENT_LOGIN_FIX}"
             ),
             Self::Malformed => write!(
@@ -743,8 +743,8 @@ const ROOT_REFUSAL: &str = "cannot be used with root/sudo privileges";
 /// The reason of a run that completed in mode `ran` when `asked` was asked.
 fn mode_changed(ran: &str, asked: &str) -> String {
     let mut reason = format!(
-        "Claude Code ran in permission mode `{ran}`, not `{asked}` as Owlshift asked: a setting \
-         outside Owlshift's command line changed it, such as the machine's managed settings"
+        "Claude Code ran in permission mode `{ran}`, not `{asked}` as I asked: a setting outside \
+         my command line changed it, such as the machine's managed settings"
     );
     if asked == claude::permission_mode(PermissionLevel::WriteWorktree) {
         reason.push_str(

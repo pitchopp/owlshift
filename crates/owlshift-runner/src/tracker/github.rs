@@ -170,7 +170,7 @@ kind = \"github\"
                 SUBJECT,
                 format!("the repository has no label {PROPOSED_LABEL:?}, which marks a proposal"),
                 format!(
-                    "{DOES_NOT_BLOCK} Owlshift cannot file the follow-ups it proposes until the \
+                    "{DOES_NOT_BLOCK} I cannot file the follow-ups I propose until the \
                      label exists. Run `owlshift init`, which creates it."
                 ),
             )

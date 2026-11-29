@@ -56,7 +56,7 @@ impl fmt::Display for Unreadable {
         match self {
             Self::Syntax { line: Some(line) } => write!(f, "is not valid TOML (line {line})"),
             Self::Syntax { line: None } => f.write_str("is not valid TOML"),
-            Self::Shape(what) => write!(f, "holds {what}, a shape Owlshift does not know"),
+            Self::Shape(what) => write!(f, "holds {what}, a shape I do not know"),
         }
     }
 }
@@ -314,7 +314,7 @@ mod tests {
                     true,
                     Ok(Some("allowed_sandbox_modes = 1")),
                 ),
-                "a shape Owlshift does not know",
+                "a shape I do not know",
             ),
             (
                 verdict(program(), login(), true, Err("permission denied")),

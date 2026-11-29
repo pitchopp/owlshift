@@ -29,7 +29,7 @@ Every text of the product is written in English, as the rest of the repository i
 | An empty log | `Nothing in the log yet. The night is young.` |
 | A sober failure | `✗ Agent isolation: bwrap is missing. I run no agent without it.` |
 
-The build plan fixes some messages word for word, such as doctor's summary ([build plan](build-plan.md#cli-surface-for-p0-and-p1), "How `doctor` reports"), and tests check them. That wording stands until the follow-up that gives the CLI this voice rewrites it, in the build plan first (OWL-163).
+The build plan fixes some messages word for word, such as doctor's summary ([build plan](build-plan.md#cli-surface-for-p0-and-p1), "How `doctor` reports"), and tests check them. OWL-163 rewrote that wording in this voice, in the build plan first, which says how the CLI applies these rules ("How the CLI speaks").
 
 ## 3. Logo
 

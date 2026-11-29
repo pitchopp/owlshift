@@ -1885,9 +1885,9 @@ mod tests {
                     "LOC-1513",
                     "pull request #1606 is green and not merged yet: the ticket owes the \
                      follow-up \"Back the quotes with fixtures\" on the tracker, which comes \
-                     first. Owlshift tries again at each pass, then gets it a refresh rebase or \
-                     merges it"
-                        .to_owned()
+                     first. I try again at each pass, then get it a refresh rebase or merge \
+                     it"
+                    .to_owned()
                 ),
             ]
         );

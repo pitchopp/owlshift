@@ -148,7 +148,7 @@ fn a_plan_whose_last_step_is_a_person_s_is_built_delivered_and_held_from_merging
     let line = outcome.unwrap_or_else(|stop| panic!("{stop}\n{printed}"));
     assert!(
         line.to_string().contains(
-            "Owlshift merges it once it is green, or once no check has run on it for 10 \
+            "I merge it once it is green, or once no check has run on it for 10 \
                  minutes, unless a person must judge it first",
         ),
         "{line}"
@@ -192,7 +192,7 @@ fn a_plan_whose_last_step_is_a_person_s_is_built_delivered_and_held_from_merging
         .rfind(|body| body.starts_with("[owlshift] DELIVERY"))
         .unwrap();
     assert!(
-        !report.contains("Owlshift will not merge")
+        !report.contains("I will not merge")
             && report.contains("\n- **Step 4, before the merge, a person's:** Ask the team"),
         "{report}"
     );
