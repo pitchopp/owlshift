@@ -37,6 +37,7 @@ Two defaults change what a runner does after the upgrade:
 - A hard kill during a process tree's start leaves no tree behind (OWL-673), and a sentinel no longer holds the web UI's port (OWL-671, OWL-672).
 - On macOS the web UI no longer refuses its run secret under load (OWL-674).
 - Test waits are bounded by the steps they span, so load alone fails fewer gates (OWL-667).
+- The web UI's tests read a process without `ps`, which a gate confined on macOS may not run (OWL-677).
 
 ## 0.3.0
 
