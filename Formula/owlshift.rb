@@ -1,20 +1,20 @@
-# Rendered by scripts/release/homebrew-formula.sh for release 0.3.0.
+# Rendered by scripts/release/homebrew-formula.sh for release 0.3.1.
 class Owlshift < Formula
   desc "Coding agents that work your backlog and ask on the ticket"
   homepage "https://github.com/pitchopp/owlshift"
-  version "0.3.0"
+  version "0.3.1"
   license "Apache-2.0"
 
   depends_on :macos
 
   on_macos do
     on_arm do
-      url "https://github.com/pitchopp/owlshift/releases/download/v0.3.0/owlshift-0.3.0-aarch64-apple-darwin.tar.gz"
-      sha256 "932909d226d953c94627414947426cb1db5da9f7021d48f57905b0c8ed85ee1d"
+      url "https://github.com/pitchopp/owlshift/releases/download/v0.3.1/owlshift-0.3.1-aarch64-apple-darwin.tar.gz"
+      sha256 "2dc139decc8a363f45dffd9978cb8346d36924913695ea17c1d3a4b468f8d202"
     end
     on_intel do
-      url "https://github.com/pitchopp/owlshift/releases/download/v0.3.0/owlshift-0.3.0-x86_64-apple-darwin.tar.gz"
-      sha256 "94a9800d5736c40c5422f193f0f1104e32159341086f98dc131958cf9e6e5919"
+      url "https://github.com/pitchopp/owlshift/releases/download/v0.3.1/owlshift-0.3.1-x86_64-apple-darwin.tar.gz"
+      sha256 "99f32992557df48968eb592ad04a6ad5d14476b72e63246e321470f1f44185eb"
     end
   end
 
