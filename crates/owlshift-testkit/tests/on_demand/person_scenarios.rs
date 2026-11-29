@@ -606,7 +606,7 @@ fn a_plan_of_a_person_s_steps_alone_is_handed_back_with_no_build() {
     // OWL-626: every surface says it is handed back, what was read and the
     // gesture that gives it back.
     let [status, why_one, why_all, waits, card] = shown(&bench);
-    let read = "every step of its plan is a person's (2 steps); to give it back to Owlshift, \
+    let read = "every step of its plan is a person's (2 steps); to give it back to me, \
                 make the project's admission gesture again after its HANDBACK comment";
     for (said, line) in [
         (

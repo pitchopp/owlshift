@@ -1530,7 +1530,7 @@ fn cancel_refuses_what_the_command_refuses() {
         ),
         ("WEB-2", "WEB-2's delivery has ended: nothing of it runs"),
         ("WEB-3", "WEB-3 waits in the ready column"),
-        ("WEB-4", "Owlshift has nothing of WEB-4 in flight"),
+        ("WEB-4", "I have nothing of WEB-4 in flight"),
         ("OWL-1", "OWL-1 is not a ticket of team WEB"),
     ] {
         let reply = ground.cancel(json!({ "ticket": ticket }));
@@ -1599,7 +1599,7 @@ fn cancel_writes_the_commands_file_by_ui() {
     assert!(
         lines_of(&reply.json()["lines"])
             .iter()
-            .any(|line| line.starts_with("Owlshift keeps no record of WEB-3 yet")),
+            .any(|line| line.starts_with("I keep no record of WEB-3 yet")),
         "{}",
         reply.text
     );

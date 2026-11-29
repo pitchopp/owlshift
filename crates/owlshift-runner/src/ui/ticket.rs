@@ -1333,7 +1333,7 @@ mod tests {
             bench.snapshot("OWL-3")["actions"]["cancel_refusal"]
                 .as_str()
                 .unwrap()
-                .contains("Owlshift has nothing of OWL-3 in flight")
+                .contains("I have nothing of OWL-3 in flight")
         );
     }
 
@@ -1450,7 +1450,7 @@ mod tests {
         assert_eq!(
             wait["text"],
             "handed back to a person: its HANDBACK comment says what was read; to give it back \
-             to Owlshift, move it back to `Todo` and take the label `owlshift` off and put it on \
+             to me, move it back to `Todo` and take the label `owlshift` off and put it on \
              again after its HANDBACK comment"
         );
     }

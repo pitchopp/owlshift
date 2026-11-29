@@ -1999,7 +1999,7 @@ mod tests {
             "  OWL-10's claim on origin does not read: not JSON\n",
             // OWL-626: a ticket handed back, when, and how to give it back.
             "  handed back to a person: OWL-11 at 2026-11-05 09:30: its HANDBACK comment says \
-             what was read; to give it back to Owlshift, move it back to `Todo` after its \
+             what was read; to give it back to me, move it back to `Todo` after its \
              HANDBACK comment, or `owlshift do OWL-11`\n",
         ] {
             assert!(text.contains(says), "{says}\n{text}");

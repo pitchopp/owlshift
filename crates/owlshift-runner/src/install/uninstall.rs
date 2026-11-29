@@ -194,7 +194,7 @@ pub fn purge_refusal(data: &Path, home: Option<&Path>) -> Option<String> {
     let nothing = "nothing was removed";
     if data.parent().is_none() || home.is_some_and(|home| home.starts_with(data)) {
         return Some(format!(
-            "{} holds the home folder: Owlshift purges only a data directory of its own; \
+            "{} holds the home folder: I purge only a data directory of my own; \
              {nothing}",
             data.display()
         ));

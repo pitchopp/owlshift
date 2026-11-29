@@ -696,7 +696,7 @@ impl Driver {
     /// Whatever the command then runs, the next steps play.
     fn continue_command(&mut self) -> Result<Option<Event>, String> {
         if !self.has_ref {
-            return Err("nothing to continue: Owlshift keeps nothing on the ticket".to_owned());
+            return Err("nothing to continue: I keep nothing on the ticket".to_owned());
         }
         if self.pending.is_some() {
             return Err("the last run's questions wait for a `resolve` step".to_owned());

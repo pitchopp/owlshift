@@ -188,7 +188,7 @@ impl Watch<'_> {
             Ok(false) => {
                 memory.cancel_failing.remove(name);
                 let words = format!(
-                    "Owlshift has nothing of {name} in flight: no step of it runs and it keeps no \
+                    "I have nothing of {name} in flight: no step of it runs and I keep no \
                      record of it"
                 );
                 self.cancel_dropped(sink, out, None, name, &words, path);

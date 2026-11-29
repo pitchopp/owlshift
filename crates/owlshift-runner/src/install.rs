@@ -106,7 +106,7 @@ pub fn install(spec: &Install<'_>) -> Result<Installed, String> {
                     .collect();
                 if !present.is_empty() {
                     return Err(format!(
-                        "{} {} Owlshift's but not listed by this data directory's install \
+                        "{} {} mine but not listed by this data directory's install \
                          manifest, {}: another data directory installed it, or it was left \
                          behind. Remove it with `{}`, then run `owlshift start --at-login` again",
                         present.join(" and "),

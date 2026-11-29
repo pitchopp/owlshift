@@ -924,7 +924,7 @@ fn uninstall_with(how: &Uninstall<'_>) -> Outcome {
         } else if !purged.removed.is_empty() {
             outcome
                 .said
-                .push(format!("Removed Owlshift's files in {}.", data.display()));
+                .push(format!("Removed my files in {}.", data.display()));
         }
         if let Some(personal) = personal
             && purged.removed.iter().any(|path| path == personal.file)
@@ -941,7 +941,7 @@ fn uninstall_with(how: &Uninstall<'_>) -> Outcome {
                 .map(|path| path.display().to_string())
                 .collect();
             outcome.said.push(format!(
-                "Left in place, not Owlshift's or still listing what was not removed: {}.",
+                "Left in place, not mine or still listing what was not removed: {}.",
                 left.join(", ")
             ));
         }

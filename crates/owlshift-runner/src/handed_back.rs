@@ -123,7 +123,7 @@ impl HandedBack {
             Voice::Ui => String::new(),
         };
         format!(
-            "{read}; to give it back to Owlshift, {} after its HANDBACK comment{command}",
+            "{read}; to give it back to me, {} after its HANDBACK comment{command}",
             self.gesture
         )
     }
@@ -237,12 +237,12 @@ mod tests {
         assert_eq!(
             handed_back.words(&ticket, Voice::Terminal),
             format!(
-                "{design}; to give it back to Owlshift, G after its HANDBACK comment, or `owlshift do OWL-1`"
+                "{design}; to give it back to me, G after its HANDBACK comment, or `owlshift do OWL-1`"
             )
         );
         assert_eq!(
             handed_back.words(&ticket, Voice::Ui),
-            format!("{design}; to give it back to Owlshift, G after its HANDBACK comment")
+            format!("{design}; to give it back to me, G after its HANDBACK comment")
         );
     }
 }

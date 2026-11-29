@@ -430,7 +430,7 @@ fn unread_refusal(ticket: &TicketId, unread: &ClaimUnread) -> String {
     } else {
         format!(
             "{ticket}'s claim on origin does not read ({}), so its holder and its expiry are \
-             unknown and Owlshift does not release it: should it be no runner's, a person \
+             unknown and I do not release it: should it be no runner's, a person \
              deletes it with `git push origin --delete refs/owlshift/claims/{ticket}`",
             unread.reason
         )

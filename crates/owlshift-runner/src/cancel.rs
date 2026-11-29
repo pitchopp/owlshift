@@ -157,7 +157,7 @@ pub fn decide(
         }
         None if running => Ok(true),
         None => Err(format!(
-            "Owlshift has nothing of {ticket} in flight: no step of it runs and it keeps no \
+            "I have nothing of {ticket} in flight: no step of it runs and I keep no \
              record of it"
         )),
     }
@@ -263,7 +263,7 @@ pub fn said(ticket: &TicketId, asked: &Asked, voice: Voice) -> Vec<String> {
     }
     if asked.unkept {
         lines.push(format!(
-            "Owlshift keeps no record of {ticket} yet: should its step stop before its first run \
+            "I keep no record of {ticket} yet: should its step stop before its first run \
              has kept anything, nothing is parked, and the file is dropped."
         ));
     }
@@ -502,7 +502,7 @@ mod tests {
         };
         let lines = said(&ticket, &held, Voice::Terminal).join("\n");
         assert!(lines.contains("It replaces a cancel file"), "{lines}");
-        assert!(lines.contains("keeps no record of WEB-1 yet"), "{lines}");
+        assert!(lines.contains("I keep no record of WEB-1 yet"), "{lines}");
         assert!(lines.contains("The project is quarantined"), "{lines}");
         assert!(
             lines.contains("No watch runs on this project now"),

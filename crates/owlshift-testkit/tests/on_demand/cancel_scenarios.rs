@@ -138,7 +138,7 @@ fn cancels_are_refused_withdrawn_and_dropped_as_nothing_runs() {
     let bench = Bench::new(true);
     let refused = bench.cancel().unwrap_err();
     assert!(
-        refused.contains("Owlshift has nothing of DEMO-1 in flight"),
+        refused.contains("I have nothing of DEMO-1 in flight"),
         "{refused}"
     );
     assert!(!cancel::stands(&bench.dirs(), &ticket()));
@@ -189,7 +189,7 @@ fn cancels_are_refused_withdrawn_and_dropped_as_nothing_runs() {
         "{lines}"
     );
     assert!(
-        lines.contains("the cancel of demo-7 is dropped: Owlshift has nothing of demo-7"),
+        lines.contains("the cancel of demo-7 is dropped: I have nothing of demo-7"),
         "{lines}"
     );
     let dropped = data_of(&bench.events(), EventKind::Decision, "cancel");

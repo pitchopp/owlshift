@@ -789,7 +789,7 @@ fn forget_holds_the_project_lock_and_says_what_it_dropped() {
     let stop = forget::forget(&git, &dirs, &ticket(), &mut sink).unwrap_err();
     assert_eq!(
         stop.to_string(),
-        "Not run: nothing to forget: Owlshift keeps nothing on DEMO-1"
+        "Not run: nothing to forget: I keep nothing on DEMO-1"
     );
     assert!(!dirs.root().exists());
 
@@ -805,7 +805,7 @@ fn forget_holds_the_project_lock_and_says_what_it_dropped() {
     };
     let said = forgotten.to_string();
     for part in [
-        "Forgot what Owlshift kept on DEMO-1: dropped 2 asks of round 1 with their verdicts, 1 \
+        "Forgot what I kept on DEMO-1: dropped 2 asks of round 1 with their verdicts, 1 \
          decision of the resolver, what the last answer check read, its intake record (the drain \
          runs intake again) and its state, waiting for the answers of round 1: those questions \
          are abandoned",

@@ -1135,12 +1135,12 @@ impl fmt::Display for Stop {
                      {commit}` checks it again, as does the next commit on the default branch; \
                      a branch with commits of its own on {short} is rebased onto the default \
                      branch's head once that head passes, unless its pull request is open. \
-                     Owlshift does not rewrite an open pull request: to move it off {short}, a \
+                     I do not rewrite an open pull request: to move it off {short}, a \
                      person rebases it onto the default branch's head, once that head passes, in \
-                     a clone of their own and pushes it to the pull request, and Owlshift stops \
+                     a clone of their own and pushes it to the pull request, and I stop \
                      following it at `owlshift continue {ticket}`; a commit on its branch in \
-                     Owlshift's own checkout quarantines the project. `owlshift why` lists the \
-                     tickets it holds."
+                     my own checkout quarantines the project. `owlshift why` lists the \
+                     tickets I hold."
                 )
             }
             Self::BaseHeld {

@@ -187,7 +187,7 @@ owlshift resume acme/web
 owlshift unquarantine
 ```
 
-It shows what the marker says, and clears it only once you type the project's name (`owner/repo`) at a terminal: it refuses to run in a script. It answers `Cleared: the quarantine is gone, and the next command or watch pass works the project again.`, or `Kept: the quarantine stands, and Owlshift still refuses the project.` when the name was not typed. A ticket parked by the breach restarts as [A ticket is parked](#a-ticket-is-parked) says. Check what the run changed first: that is the point of the marker, and [SECURITY.md](../SECURITY.md) says what the confinement protects.
+It shows what the marker says, and clears it only once you type the project's name (`owner/repo`) at a terminal: it refuses to run in a script. It answers `Cleared: the quarantine is gone, and the next command or watch pass works the project again.`, or `Kept: the quarantine stands, and I still refuse the project.` when the name was not typed. A ticket parked by the breach restarts as [A ticket is parked](#a-ticket-is-parked) says. Check what the run changed first: that is the point of the marker, and [SECURITY.md](../SECURITY.md) says what the confinement protects.
 
 ## Where the logs are
 
