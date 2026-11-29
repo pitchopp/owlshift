@@ -7078,7 +7078,7 @@ fn at_all_the_budget_takes_the_recommendation_then_parks_before_the_next_run() {
     assert!(
         decision.contains(
             "This ticket's runs cost 6.00 USD since it started or was last restarted, which \
-             reached its budget of 5.00 USD (`policy.ticket_budget_usd`). Owlshift took the \
+             reached its budget of 5.00 USD (`policy.ticket_budget_usd`). I took the \
              asking run's recommendation"
         ),
         "{decision}"
@@ -9881,8 +9881,8 @@ fn assert_runner_merged(
         format!("{merge} {first_push} {onto}")
     );
     let lead = format!(
-        "**Refreshed onto `main` at `{}` after delivery,** repair 1 of 6: Owlshift merged the \
-         base itself, git finding no conflict; no agent ran.",
+        "**Refreshed onto `main` at `{}` after delivery,** repair 1 of 6: I merged the base \
+         itself, git finding no conflict; no agent ran.",
         &onto[..7]
     );
     let reports: Vec<String> = bench

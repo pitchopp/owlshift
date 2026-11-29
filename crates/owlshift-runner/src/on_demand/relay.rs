@@ -181,8 +181,7 @@ fn relay_questions(to_relay: &[Due<'_>], pr: &DeliveredPullRequest) -> Vec<Quest
                     result::QuestionOption {
                         label: "Set it aside".to_owned(),
                         detail: Some(
-                            "I do not act on it, and never ask about it again."
-                                .to_owned(),
+                            "I do not act on it, and never ask about it again.".to_owned(),
                         ),
                     },
                     result::QuestionOption {

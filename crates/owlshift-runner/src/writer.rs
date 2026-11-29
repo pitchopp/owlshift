@@ -336,8 +336,7 @@ impl RerunComment {
             .collect();
         let body = [
             header.render(),
-            "**Re-run by me:** I re-ran its failed checks once, before any fix run."
-                .to_owned(),
+            "**Re-run by me:** I re-ran its failed checks once, before any fix run.".to_owned(),
             self.pull_request_line(),
             format!("**Outcome:** {outcome}."),
             bullets(&rows),
@@ -1427,9 +1426,7 @@ impl DeliveryReport {
 
     fn gate_section(&self) -> String {
         match &self.gate {
-            Gate::NotRecorded => {
-                "**Project gate:** not run by me for this delivery.".to_owned()
-            }
+            Gate::NotRecorded => "**Project gate:** not run by me for this delivery.".to_owned(),
             Gate::Passed(commands) if commands.is_empty() => {
                 "**Project gate:** the project declares no gate command.".to_owned()
             }
@@ -5989,7 +5986,7 @@ mod tests {
         assert!(
             body.starts_with(
                 "[owlshift] DELIVERY\n\n**Rebased onto `main` at `0123456` after delivery,** \
-                 repair 1 of 6: the branch's history was replaced, leased on Owlshift's last \
+                 repair 1 of 6: the branch's history was replaced, leased on my last \
                  push.\n\nPosts the delivery report"
             ),
             "{body}"
@@ -7826,16 +7823,8 @@ Context.
             .render()
         };
         for (decided, fallback, says) in [
-            (
-                1,
-                None,
-                "I decided one other question of this run myself",
-            ),
-            (
-                2,
-                None,
-                "I decided 2 other questions of this run myself",
-            ),
+            (1, None, "I decided one other question of this run myself"),
+            (2, None, "I decided 2 other questions of this run myself"),
             (
                 0,
                 Some(Fallback::UsageLimit),

@@ -767,7 +767,7 @@ mod tests {
         let second = repair_description(commit, &failure, None, &["OWL-7".to_owned()]);
         assert!(
             second.contains("**Repairs before this one:** OWL-7 was filed for this break")
-                && second.contains("files no repair after this one"),
+                && second.contains("I file no repair after this one"),
             "{second}"
         );
         assert!(
