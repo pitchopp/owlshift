@@ -381,7 +381,6 @@ mod tests {
     use std::ffi::OsString;
     use std::io::Write;
     use std::process::Stdio;
-    use std::sync::Arc;
     use std::time::{Duration, Instant};
 
     use serde_json::json;
@@ -733,14 +732,21 @@ mod tests {
         }
     }
 
-    /// Stops and reaps a helper's tree however the test ends.
-    struct Reaped(Arc<owlshift_platform::process::ProcessTree>, Child);
+    /// Ends a helper's run however the test ends: its tree stopped and
+    /// withdrawn, its root reaped. Once only: whether the deadline counted.
+    struct Reaped(Option<watch::Watchdog>, Child);
+
+    impl Reaped {
+        fn end(&mut self) -> bool {
+            self.0
+                .take()
+                .is_some_and(|watchdog| watchdog.end(&mut self.1))
+        }
+    }
 
     impl Drop for Reaped {
         fn drop(&mut self) {
-            let _ = self.0.kill();
-            let _ = self.1.kill();
-            let _ = self.1.wait();
+            self.end();
         }
     }
 
@@ -774,10 +780,9 @@ mod tests {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
-        let (child, tree, watchdog) =
-            watch::spawn(&mut command, Duration::from_secs(120), None).unwrap();
-        let mut reaped = Reaped(Arc::clone(&tree), child);
+        let (child, watchdog) = watch::spawn(&mut command, Duration::from_secs(120), None).unwrap();
         let stop = watchdog.run_stop();
+        let mut reaped = Reaped(Some(watchdog), child);
         let (brief_file, result_file) = (files.join("brief.json"), files.join("result.json"));
         let run = HarnessRun {
             worktree: dir.path(),
@@ -804,7 +809,7 @@ mod tests {
         );
         assert!(beats > 0);
         assert!(elapsed < Duration::from_secs(30), "{elapsed:?}");
-        assert!(!watchdog.finish(), "the deadline does not count");
+        assert!(!reaped.end(), "the deadline does not count");
         let HarnessStatus::Failed(reason) = &end.status else {
             panic!("{:?}", end.status);
         };

@@ -1160,7 +1160,7 @@ fn run_one(agent: &AgentEnv, paths: &RunPaths, line: &str, deadline: Instant, lo
     // The command holds the pipe's write ends: dropping it leaves them to
     // the child alone, so the output closes when the tree is gone.
     drop(command);
-    let (mut child, tree, watchdog) = match spawned {
+    let (mut child, watchdog) = match spawned {
         Ok(spawned) => spawned,
         Err(e) => return error(format!("could not start: {e}")),
     };
@@ -1176,11 +1176,12 @@ fn run_one(agent: &AgentEnv, paths: &RunPaths, line: &str, deadline: Instant, lo
         });
     }
     let waited = child.wait();
-    let timed_out = watchdog.finish();
     // What the command left running would hold the output open, or write in
     // the worktree after the checks; the tree stops it, what it left in the
-    // worktree included. Best effort, as for the harness.
-    let _ = tree.kill();
+    // worktree included. Best effort, as for the harness. The tree is
+    // withdrawn then, before the wait for the output, so no stop meanwhile
+    // signals the group id its reaped root freed (OWL-681).
+    let timed_out = watchdog.end(&mut child);
     let wait_for = deadline
         .saturating_duration_since(Instant::now())
         .max(OUTPUT_GRACE);
