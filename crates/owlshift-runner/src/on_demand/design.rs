@@ -2817,7 +2817,7 @@ fn codex_drop_reason(outcome: &Outcome, event: Event) -> String {
             "Codex's run loaded something that hands it a credential.".to_owned()
         }
         Outcome::Failed(Failure::Harness(_) | Failure::Driver(_)) => {
-            "Codex's run failed, or Owlshift stopped it.".to_owned()
+            "Codex's run failed, or I stopped it.".to_owned()
         }
         Outcome::Failed(Failure::NoResult) => "Codex's run left no result.".to_owned(),
         Outcome::Failed(_) => "Codex's result was refused.".to_owned(),

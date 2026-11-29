@@ -61,6 +61,6 @@ author = "owlshift"
 first_line = "[owlshift] QUESTIONS · round 1"
 contains = [
   "### Q1 · Should the example show every key with comments, or only the required ones?",
-  "Owlshift decided one other question of this run itself",
+  "I decided one other question of this run myself",
 ]
 lacks = ["### Q2"]

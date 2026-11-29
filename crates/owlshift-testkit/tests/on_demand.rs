@@ -5812,7 +5812,7 @@ fn a_discoverable_question_is_decided_and_the_round_holds_the_rest() {
         "{round_1}"
     );
     assert!(round_1.contains("### Q1 · What should the greeting say?"));
-    assert!(round_1.contains("Owlshift decided one other question of this run itself"));
+    assert!(round_1.contains("I decided one other question of this run myself"));
     assert!(
         !round_1.contains("naming") && !round_1.contains("### Q2"),
         "{round_1}"
@@ -6192,7 +6192,7 @@ fn without_a_logged_decision_every_question_goes_to_the_decider() {
     let comments = bench.comments();
     assert_eq!(comments.len(), 1, "{comments:?}");
     assert!(
-        comments[0].contains("Owlshift's resolver reached its usage limit"),
+        comments[0].contains("My resolver reached its usage limit"),
         "{}",
         comments[0]
     );
@@ -7078,7 +7078,7 @@ fn at_all_the_budget_takes_the_recommendation_then_parks_before_the_next_run() {
     assert!(
         decision.contains(
             "This ticket's runs cost 6.00 USD since it started or was last restarted, which \
-             reached its budget of 5.00 USD (`policy.ticket_budget_usd`). Owlshift took the \
+             reached its budget of 5.00 USD (`policy.ticket_budget_usd`). I took the \
              asking run's recommendation"
         ),
         "{decision}"
@@ -9881,8 +9881,8 @@ fn assert_runner_merged(
         format!("{merge} {first_push} {onto}")
     );
     let lead = format!(
-        "**Refreshed onto `main` at `{}` after delivery,** repair 1 of 6: Owlshift merged the \
-         base itself, git finding no conflict; no agent ran.",
+        "**Refreshed onto `main` at `{}` after delivery,** repair 1 of 6: I merged the base \
+         itself, git finding no conflict; no agent ran.",
         &onto[..7]
     );
     let reports: Vec<String> = bench
@@ -9892,7 +9892,7 @@ fn assert_runner_merged(
         .collect();
     assert_eq!(reports.len(), 1, "{:?}", bench.comments());
     assert!(
-        reports[0].contains("**Project gate:** not run by Owlshift for this delivery."),
+        reports[0].contains("**Project gate:** not run by me for this delivery."),
         "{}",
         reports[0]
     );

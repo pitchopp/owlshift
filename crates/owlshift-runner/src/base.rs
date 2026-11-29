@@ -256,7 +256,7 @@ pub fn repairs_spent(repairs: &[String]) -> String {
         [first @ .., last] => format!("{} and {last}", first.join(", ")),
     };
     format!(
-        "Owlshift filed {named} for this break, and it still fails: it files no more repair until \
+        "I filed {named} for this break, and it still fails: I file no more repair until \
          a check of the default branch's head passes, so a person takes it from here."
     )
 }
@@ -382,8 +382,8 @@ pub fn repair_description(
     let mut parts = vec![
         format!(
             "The default branch's commit {} fails its {} command in a fresh worktree, as \
-             `owlshift gate` runs it, so every Build made from it waits. Owlshift filed this \
-             ticket from that check and admits it itself: it runs before the other tickets, and \
+             `owlshift gate` runs it, so every Build made from it waits. I filed this \
+             ticket from that check and admit it myself: it runs before the other tickets, and \
              its own Build is not held by this break.",
             code(commit),
             step_name(failing.step)
@@ -418,7 +418,7 @@ pub fn repair_description(
     if !before.is_empty() {
         let were = if before.len() == 1 { "was" } else { "were" };
         let last = if before.len() + 1 >= MAX_BREAK_REPAIRS {
-            " Owlshift files no repair after this one for this break."
+            " I file no repair after this one for this break."
         } else {
             ""
         };
@@ -455,7 +455,7 @@ pub fn lifted_comment(repair: &TicketId, commit: &str) -> String {
     };
     format!(
         "{}\n\nThe default branch's commit {} passes its check again, before this ticket \
-         merged: the break it was filed for is gone, and Owlshift no longer admits it itself. \
+         merged: the break it was filed for is gone, and I no longer admit it myself. \
          It is yours to decide: close it, or admit it as any ticket if its work is still \
          wanted.\n\n{}\n",
         header.render(),
@@ -767,12 +767,12 @@ mod tests {
         let second = repair_description(commit, &failure, None, &["OWL-7".to_owned()]);
         assert!(
             second.contains("**Repairs before this one:** OWL-7 was filed for this break")
-                && second.contains("files no repair after this one"),
+                && second.contains("I file no repair after this one"),
             "{second}"
         );
         assert!(
             repairs_spent(&["OWL-7".to_owned(), "OWL-8".to_owned()])
-                .starts_with("Owlshift filed OWL-7 and OWL-8 for this break"),
+                .starts_with("I filed OWL-7 and OWL-8 for this break"),
         );
         assert!(
             text.contains(&format!("owlshift gate --at {commit}")),

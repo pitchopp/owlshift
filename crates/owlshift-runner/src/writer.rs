@@ -257,7 +257,7 @@ impl MergedComment {
         let mut all = vec![
             header.render(),
             format!(
-                "**Merged by Owlshift** under the project's merge on green, by {}: {checks}nothing \
+                "**Merged by me** under the project's merge on green, by {}: {checks}nothing \
                  on the ticket was left for a person to judge.",
                 code(self.method.as_str())
             ),
@@ -336,9 +336,7 @@ impl RerunComment {
             .collect();
         let body = [
             header.render(),
-            "**Re-run by Owlshift:** its failed checks were re-run once by the runner, before \
-             any fix run."
-                .to_owned(),
+            "**Re-run by me:** I re-ran its failed checks once, before any fix run.".to_owned(),
             self.pull_request_line(),
             format!("**Outcome:** {outcome}."),
             bullets(&rows),
@@ -391,7 +389,7 @@ pub fn readmit_words(admit: &Admit, ready: &str) -> String {
         ),
         Admit::State(_) => format!("move it back to {}", code(ready)),
         Admit::Delegation => format!(
-            "move it back to {} and delegate it to Owlshift again",
+            "move it back to {} and delegate it to me again",
             code(ready)
         ),
     }
@@ -651,7 +649,7 @@ impl ProposalDescription {
             })
             .unwrap_or_default();
         all.push(format!(
-            "**Proposed by** Owlshift's {run} run on {parent}{pull_request}."
+            "**Proposed by** my {run} run on {parent}{pull_request}."
         ));
         if followup.blocked_by_parent {
             all.push(format!("**Blocked by** {parent}, whose code it needs."));
@@ -966,9 +964,9 @@ fn for_a_person(owed: &[OwedStep]) -> Option<String> {
     }
     let lines: Vec<String> = owed.iter().map(owed_line).collect();
     Some(format!(
-        "## For a person\n\nOwlshift built the agent's steps of the plan. These steps are a \
-         person's, or wait on a person's result:\n\n{}\n\nOwlshift asks the ticket's decider \
-         for each result due before the merge, then builds the steps that wait on them; the \
+        "## For a person\n\nI built the agent's steps of the plan. These steps are a \
+         person's, or wait on a person's result:\n\n{}\n\nI ask the ticket's decider for each \
+         result due before the merge, then build the steps that wait on them; the \
          steps due after the merge are filed as one follow-up once it is merged.",
         bullets(&lines)
     ))
@@ -1090,7 +1088,7 @@ impl DeliveryReport {
                     self.merge_lifted.as_deref(),
                     &pr_link,
                 )
-                .unwrap_or_else(|| format!("Review and merge {pr_link}: Owlshift never merges.")),
+                .unwrap_or_else(|| format!("Review and merge {pr_link}: I never merge.")),
             );
         }
         remains.extend(self.person_steps.iter().map(owed_line));
@@ -1189,7 +1187,7 @@ impl DeliveryReport {
         {
             Some(format!(
                 "{REFRESHED_LEAD}{} at {} after delivery,** repair {} of {MAX_REPAIRS}: \
-                 Owlshift merged the base itself, git finding no conflict; no agent ran.",
+                 I merged the base itself, git finding no conflict; no agent ran.",
                 code(&flatten(&rebase.base_branch)),
                 code(short(&rebase.onto)),
                 rebase.repair
@@ -1197,7 +1195,7 @@ impl DeliveryReport {
         } else if let Some(rebase) = &self.rebase {
             Some(format!(
                 "{REBASE_LEAD}{} at {} after delivery,** repair {} of {MAX_REPAIRS}: the \
-                 branch's history was replaced, leased on Owlshift's last push.",
+                 branch's history was replaced, leased on my last push.",
                 code(&flatten(&rebase.base_branch)),
                 code(short(&rebase.onto)),
                 rebase.repair
@@ -1287,14 +1285,14 @@ impl DeliveryReport {
         let head = short(&self.pull_request.head);
         let set = match &self.checks {
             Err(error) => {
-                remains.push("Read the checks on the pull request: Owlshift could not.".to_owned());
+                remains.push("Read the checks on the pull request: I could not.".to_owned());
                 return format!("**Checks:** could not be read: {}", flatten(&error.message));
             }
             Ok(set) if set.pull_request != self.pull_request.number => {
                 let read = format!("#{}", set.pull_request);
                 let ours = format!("#{}", self.pull_request.number);
                 remains.push(format!(
-                    "Read the checks of {ours} on the pull request: the set Owlshift read \
+                    "Read the checks of {ours} on the pull request: the set I read \
                      belongs to {read}."
                 ));
                 return format!(
@@ -1304,7 +1302,7 @@ impl DeliveryReport {
             Ok(set) if set.head != self.pull_request.head => {
                 let read = code(short(&set.head));
                 remains.push(format!(
-                    "Read the checks of {} on the pull request: the set Owlshift read \
+                    "Read the checks of {} on the pull request: the set I read \
                      belongs to {read}.",
                     code(head)
                 ));
@@ -1428,9 +1426,7 @@ impl DeliveryReport {
 
     fn gate_section(&self) -> String {
         match &self.gate {
-            Gate::NotRecorded => {
-                "**Project gate:** not run by Owlshift for this delivery.".to_owned()
-            }
+            Gate::NotRecorded => "**Project gate:** not run by me for this delivery.".to_owned(),
             Gate::Passed(commands) if commands.is_empty() => {
                 "**Project gate:** the project declares no gate command.".to_owned()
             }
@@ -1861,12 +1857,12 @@ impl QuestionsComment {
         match self.decided {
             0 => {}
             1 => sections.push(
-                "Owlshift decided one other question of this run itself: it is in the DECISION \
+                "I decided one other question of this run myself: it is in the DECISION \
                  comment above, and reversible."
                     .to_owned(),
             ),
             n => sections.push(format!(
-                "Owlshift decided {n} other questions of this run itself: each is in a DECISION \
+                "I decided {n} other questions of this run myself: each is in a DECISION \
                  comment above, and reversible."
             )),
         }
@@ -1879,11 +1875,11 @@ impl QuestionsComment {
                 "this run's questions all come to you"
             };
             sections.push(match (fallback, bound_clause(fallback)) {
-                (Fallback::UsageLimit, _) => "Owlshift's resolver reached its usage limit, so \
+                (Fallback::UsageLimit, _) => "My resolver reached its usage limit, so \
                                               the questions it would have settled are asked here \
                                               too."
                     .to_owned(),
-                (Fallback::Failed, _) => "Owlshift's resolver could not settle its questions, so \
+                (Fallback::Failed, _) => "My resolver could not settle its questions, so \
                                           they are asked here too."
                     .to_owned(),
                 (Fallback::CostUnreported, Some(clause)) => format!("{clause}, and {left}."),
@@ -1895,13 +1891,13 @@ impl QuestionsComment {
                     code(&format!("owlshift continue {}", self.ticket))
                 ),
                 (_, Some(clause)) => format!("{clause}, so {left}."),
-                (_, None) => format!("Owlshift's resolver stopped, so {left}."),
+                (_, None) => format!("My resolver stopped, so {left}."),
             });
         }
         if !self.reopened.is_empty() {
             sections.push(
                 "Some of these questions reopen a choice an earlier run made without asking you, \
-                 which Owlshift refused: each shows it, as the run that asks lists it."
+                 which I refused: each shows it, as the run that asks lists it."
                     .to_owned(),
             );
         }
@@ -2127,14 +2123,14 @@ fn bound_clause(fallback: Fallback) -> Option<String> {
     match fallback {
         Fallback::UsageLimit | Fallback::Failed => None,
         Fallback::PassLimit(runs) => Some(format!(
-            "Owlshift's resolver already settled every question of {runs} runs in a row \
+            "My resolver already settled every question of {runs} runs in a row \
              (`policy.resolver_passes`)"
         )),
         Fallback::Budget {
             spent_micros,
             ceiling_micros,
         } => Some(format!(
-            "Owlshift's resolver runs since this command's last stop cost {} USD, which reached \
+            "My resolver runs since this command's last stop cost {} USD, which reached \
              this project's dollar ceiling of {} USD (`policy.resolver_budget_usd`)",
             usd(spent_micros),
             usd(ceiling_micros)
@@ -2353,14 +2349,14 @@ impl DecisionComment {
             .collect();
         let lead = match self.by {
             DecidedBy::Resolver => {
-                format!("Owlshift decided {decided} without asking you, {level}. {reasoning}")
+                format!("I decided {decided} without asking you, {level}. {reasoning}")
             }
             DecidedBy::Recommendation(bound) => {
                 let why = bound_clause(bound)
                     .map(|clause| format!("{clause}. "))
                     .unwrap_or_default();
                 format!(
-                    "{why}Owlshift took the asking run's recommendation on {decided} without \
+                    "{why}I took the asking run's recommendation on {decided} without \
                      asking you, {level}. {reasoning}"
                 )
             }
@@ -2449,7 +2445,7 @@ impl DecisionsDocument {
             let mut sections = vec![
                 "## Decisions".to_owned(),
                 format!(
-                    "The questions Owlshift decided on this ticket without asking its decider, \
+                    "The questions I decided on this ticket without asking its decider, \
                      as this project's delegation level, `{}`, allows \
                      (`policy.resolver_delegation`). Each group is one DECISION comment on the \
                      ticket: to reverse a decision, reply to that comment naming it, as `D2: \
@@ -2855,8 +2851,8 @@ impl HandbackComment {
         };
         let ticket = &self.ticket;
         let back = format!(
-            "Owlshift runs nothing more on {ticket} and leaves it out of its queue. **To give it \
-             back to Owlshift,** {} after this comment, or run `owlshift do {ticket}`. Its next run \
+            "I run nothing more on {ticket} and leave it out of my queue. **To give it back \
+             to me,** {} after this comment, or run `owlshift do {ticket}`. Its next run \
              reads this thread: say there what a run can do.",
             self.readmit
         );
@@ -4262,7 +4258,7 @@ impl ParkedComment {
             }
             ParkReason::IsolationBreach => sections.push(format!(
                 "Parked: {}. What it changed is recorded on the machine that ran it, not here. \
-                 Until a person clears the quarantine there, Owlshift refuses the whole project \
+                 Until a person clears the quarantine there, I refuse the whole project \
                  on that machine: no other ticket of it is continued, taken in or built either.",
                 park_reason(self.reason)
             )),
@@ -5930,12 +5926,12 @@ mod tests {
         let body = pull_request_body("Greets.\n", &owed, Some("Closes #12".to_owned()));
         assert_eq!(
             body,
-            "Greets.\n\n## For a person\n\nOwlshift built the agent's steps of the plan. These \
+            "Greets.\n\n## For a person\n\nI built the agent's steps of the plan. These \
              steps are a person's, or wait on a person's result:\n\n- **Step 2, before the \
              merge, a person's:** Open the page on staging, which fi\u{200B}xes #12. Result to \
              report: It greets.\n- **Step 3, before the merge, left for a person's result:** \
-             Record the greeting's screenshot.\n\nOwlshift asks the ticket's decider for each \
-             result due before the merge, then builds the steps that wait on them; the steps \
+             Record the greeting's screenshot.\n\nI ask the ticket's decider for each \
+             result due before the merge, then build the steps that wait on them; the steps \
              due after the merge are filed as one follow-up once it is merged.\n\nCloses #12"
         );
         let mut delivered = report(Ok(set(Mergeable::Mergeable, vec![])));
@@ -5990,7 +5986,7 @@ mod tests {
         assert!(
             body.starts_with(
                 "[owlshift] DELIVERY\n\n**Rebased onto `main` at `0123456` after delivery,** \
-                 repair 1 of 6: the branch's history was replaced, leased on Owlshift's last \
+                 repair 1 of 6: the branch's history was replaced, leased on my last \
                  push.\n\nPosts the delivery report"
             ),
             "{body}"
@@ -6013,13 +6009,13 @@ mod tests {
         assert!(
             body.starts_with(
                 "[owlshift] DELIVERY\n\n**Refreshed onto `main` at `0123456` after delivery,** \
-                 repair 1 of 6: Owlshift merged the base itself, git finding no conflict; no \
+                 repair 1 of 6: I merged the base itself, git finding no conflict; no \
                  agent ran.\n\n"
             ),
             "{body}"
         );
         assert!(
-            body.contains("**Project gate:** not run by Owlshift for this delivery."),
+            body.contains("**Project gate:** not run by me for this delivery."),
             "{body}"
         );
     }
@@ -6072,7 +6068,7 @@ Merge state reported by the forge: `CLEAN`.
 - **Where the writer lives**: In owlshift-runner (basis: The build plan's crate table)
 
 **What remains for a human:**
-- Review and merge [#23](https://github.com/pitchopp/owlshift/pull/23): Owlshift never merges.
+- Review and merge [#23](https://github.com/pitchopp/owlshift/pull/23): I never merge.
 - Proposed follow-up, not filed: **Edit the previous report**: One report per ticket reads better.
 
 <!-- owlshift:{\"format\":1,\"kind\":\"DELIVERY\",\"ticket\":\"OWL-18\"} -->
@@ -6152,7 +6148,7 @@ Merge state reported by the forge: `CLEAN`.
                     )
                 }),
                 "**Checks:** not shown: they were read for pull request #24, not #23.",
-                "- Read the checks of #23 on the pull request: the set Owlshift read belongs to #24.",
+                "- Read the checks of #23 on the pull request: the set I read belongs to #24.",
             ),
             (
                 Err(forge::Error::new(
@@ -6160,7 +6156,7 @@ Merge state reported by the forge: `CLEAN`.
                     "GitHub refused\nthe token",
                 )),
                 "**Checks:** could not be read: GitHub refused the token",
-                "- Read the checks on the pull request: Owlshift could not.",
+                "- Read the checks on the pull request: I could not.",
             ),
         ];
         for (checks, verdict, remains) in cases {
@@ -6176,7 +6172,7 @@ Merge state reported by the forge: `CLEAN`.
         quiet.followups.clear();
         let body = quiet.render();
         for line in [
-            "**Project gate:** not run by Owlshift for this delivery.",
+            "**Project gate:** not run by me for this delivery.",
             "**Decisions taken without a human:** none.",
         ] {
             assert!(body.contains(line), "{line}\n---\n{body}");
@@ -6314,7 +6310,7 @@ Merge state reported by the forge: `CLEAN`.
         assert!(body.contains("**Found by:** the agent"), "{body}");
         assert!(
             body.contains(
-                "**Proposed by** Owlshift's fix run on OWL-7, pull request \
+                "**Proposed by** my fix run on OWL-7, pull request \
                  [#12](https://github.com/o/r/pull/12)."
             ),
             "{body}"
@@ -7548,7 +7544,7 @@ Context.
                 vec![
                     "Parked: the run broke isolation and is quarantined. What it changed is \
                      recorded on the machine that ran it, not here. Until a person clears the \
-                     quarantine there, Owlshift refuses the whole project on that machine: no \
+                     quarantine there, I refuse the whole project on that machine: no \
                      other ticket of it is continued, taken in or built either.",
                     "**To restart it:** a person on the machine that ran it checks what the run \
                      changed, then clears the quarantine with `owlshift unquarantine` in the \
@@ -7737,7 +7733,7 @@ Context.
         assert!(!body.contains("Q3") && !body.contains("+++"), "{body}");
         assert!(
             body.contains(
-                "Owlshift decided these 3 questions without asking you, as delegation level \
+                "I decided these 3 questions without asking you, as delegation level \
                  `all` allows. Why: [the decisions document](https://linear.app/"
             ),
             "{body}"
@@ -7762,7 +7758,7 @@ Context.
         }
         .render();
         for text in [
-            "Owlshift decided this question without asking you",
+            "I decided this question without asking you",
             "Why: below, folded.",
             "+++ Reasoning\n\n### D1 · Which file?\nThe repository has no greeting yet.\n\n- \
              **A.** ⭐ GREETING.md\n- **B.** HELLO.md\n\n**Recommendation: A.** The ticket \
@@ -7789,18 +7785,18 @@ Context.
         for (bound, says) in [
             (
                 budget,
-                "Owlshift's resolver runs since this command's last stop cost 0.60 USD, which \
+                "My resolver runs since this command's last stop cost 0.60 USD, which \
                  reached this project's dollar ceiling of 0.50 USD (`policy.resolver_budget_usd`). \
-                 Owlshift took the asking run's recommendation on these 3 questions without asking \
+                 I took the asking run's recommendation on these 3 questions without asking \
                  you, as delegation level `all` allows.",
             ),
             (
                 Fallback::PassLimit(5),
-                "every question of 5 runs in a row (`policy.resolver_passes`). Owlshift took",
+                "every question of 5 runs in a row (`policy.resolver_passes`). I took",
             ),
             (
                 Fallback::CostUnreported,
-                "could not be checked. Owlshift took the asking run's recommendation",
+                "could not be checked. I took the asking run's recommendation",
             ),
         ] {
             let body = DecisionComment {
@@ -7809,7 +7805,7 @@ Context.
             }
             .render();
             assert!(body.contains(says), "{says}\n---\n{body}");
-            assert!(!body.contains("Owlshift decided"), "{body}");
+            assert!(!body.contains("I decided"), "{body}");
         }
 
         let round = |decided, fallback| {
@@ -7827,25 +7823,17 @@ Context.
             .render()
         };
         for (decided, fallback, says) in [
-            (
-                1,
-                None,
-                "Owlshift decided one other question of this run itself",
-            ),
-            (
-                2,
-                None,
-                "Owlshift decided 2 other questions of this run itself",
-            ),
+            (1, None, "I decided one other question of this run myself"),
+            (2, None, "I decided 2 other questions of this run myself"),
             (
                 0,
                 Some(Fallback::UsageLimit),
-                "Owlshift's resolver reached its usage limit",
+                "My resolver reached its usage limit",
             ),
             (
                 1,
                 Some(Fallback::Failed),
-                "Owlshift's resolver could not settle its questions",
+                "My resolver could not settle its questions",
             ),
             (
                 0,
@@ -7947,7 +7935,7 @@ Context.
         .render();
         let blocks = [
             "Some of these questions reopen a choice an earlier run made without asking you, \
-             which Owlshift refused: each shows it, as the run that asks lists it.",
+             which I refused: each shows it, as the run that asks lists it.",
             "### Q1 · Which Q1?\n\n**Refused choice** (as the asking run lists it): Which tone",
             "### Q2 · Which Q2?\n\n**Refused choice** (as the asking run lists it): Which file\n\
              Recorded by the refused run: GREETING.md, at the root\n\n\
@@ -9000,7 +8988,7 @@ Reply `Q1: B`, `ok` to take every recommendation, or in your own words.
         for (switch, says) in [
             (
                 MergeSwitch::Never,
-                format!("Review and merge {pr_link}: Owlshift never merges."),
+                format!("Review and merge {pr_link}: I never merge."),
             ),
             (
                 MergeSwitch::All,

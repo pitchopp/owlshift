@@ -88,6 +88,6 @@ contains = [
 
 **Refused choice** (as the asking run lists it): Every key or only the required ones
 Recorded by the refused run: Every key, commented""",
-  "Owlshift decided one other question of this run itself",
+  "I decided one other question of this run myself",
 ]
 lacks = ["### Q2", "Where the README lists the example"]

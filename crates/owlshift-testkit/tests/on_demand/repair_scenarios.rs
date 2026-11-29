@@ -562,12 +562,15 @@ fn a_repair_merged_on_a_base_still_broken_files_one_more_then_waits_for_a_person
             && unfiled[0]["reason"]
                 .as_str()
                 .unwrap()
-                .contains("Owlshift filed DEMO-2 and DEMO-3 for this break"),
+                .contains("I filed DEMO-2 and DEMO-3 for this break"),
         "{unfiled:?}"
     );
     let notified = bench.notified.0.borrow().clone();
     assert_eq!(notified.len(), 2, "{notified:?}");
-    assert!(notified[1].contains("files no more repair"), "{notified:?}");
+    assert!(
+        notified[1].contains("I file no more repair"),
+        "{notified:?}"
+    );
     assert_eq!(bench.briefs().len(), runs, "no run while held");
     let state = TicketState::try_from(&bench.record().state).unwrap();
     assert_eq!(state.failed_runs(), 0);
