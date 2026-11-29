@@ -1591,7 +1591,7 @@ fn render_base(out: &mut String, check: &Check) {
                 "base {short}: fails its {} command `{}` ({}) since {}, last checked {}; the \
                  Builds made from it wait, and a branch with commits of its own on it is rebased \
                  onto the default branch's head once that head passes, unless its pull request \
-                 is open: a person rebases that one",
+                 is open",
                 base::step_name(failure.failing.step),
                 failure.failing.command,
                 failure.reason,
@@ -1606,6 +1606,16 @@ fn render_base(out: &mut String, check: &Check) {
                 out,
                 "  once fixed: `owlshift gate --at {}`, or the next commit on the default branch",
                 check.commit
+            );
+            // OWL-670: where a person rebases what Owlshift does not, since a
+            // commit on the branch in Owlshift's checkout quarantines.
+            let _ = writeln!(
+                out,
+                "  an open pull request on it is not rebased by Owlshift: rebase it onto the \
+                 default branch's head, once that head passes, in a clone of your own and push it \
+                 to the pull request; Owlshift then stops following it, at once on `owlshift \
+                 continue <ticket>`. A commit on its branch in Owlshift's own checkout \
+                 quarantines the project"
             );
         }
         Entry::Checked { .. } => {}
@@ -2178,6 +2188,14 @@ mod tests {
             out.contains("base cccccccccccc: fails its setup command `sh ci/owlshift/setup.sh`")
                 && out.contains("    ERR_PNPM_NO_OFFLINE_TARBALL rollup@4.64.8")
                 && out.contains(&format!("`owlshift gate --at {commit}`")),
+            "{out}"
+        );
+        // OWL-670: an open pull request's rebase is a person's, in a clone of
+        // their own, never on the branch in Owlshift's checkout.
+        assert!(
+            out.contains("in a clone of your own and push it to the pull request")
+                && out.contains("quarantines the project")
+                && !out.contains("a person rebases that one"),
             "{out}"
         );
     }

@@ -381,17 +381,50 @@ fn a_held_build_with_commits_of_its_own_runs_on_the_rebased_branch() {
     assert!(is_ancestor(&bench, &fixed, &bench.remote_branch().unwrap()));
 }
 
-/// OWL-427's limit, decided on 2026-10-23: a held ticket whose pull request
-/// is open is not rebased, its notice saying a person rebases it.
+/// OWL-427's limit, decided on 2026-10-23: a held review loop, its pull
+/// request open, is not rebased, its notice saying where a person rebases
+/// it. OWL-670: that person's rebase, made in a clone of their own and
+/// pushed to the pull request, ends the loop and the following at the next
+/// `continue`, with no quarantine, Owlshift's branch and its run file as
+/// they were.
 #[test]
-fn a_held_ticket_with_an_open_pull_request_is_not_rebased() {
+fn a_held_review_loop_is_not_rebased_and_a_persons_push_ends_it() {
+    use owlshift_contracts::brief::{Author, PullRequestReview, Relation};
     use owlshift_contracts::format::Format;
-    use owlshift_contracts::refs::{DeliveredPullRequest, TicketDelivery};
+    use owlshift_contracts::refs::{DeliveredPullRequest, EndedWhy, TicketDelivery};
+    use owlshift_contracts::review::TicketReview;
+    use owlshift_contracts::step::TicketRun;
 
     let bench = Bench::new(true);
     let marker = bench.tmp.path().join("store-has-rollup");
     let (held, start) = held_done_build(&bench, &marker);
+    // What the delivery pushed: the pull request's head on GitHub.
+    bench
+        .env
+        .run(
+            &bench.dirs().checkout(),
+            &["push", "--quiet", "origin", &format!("refs/heads/{BRANCH}")],
+        )
+        .unwrap();
     let mut record = bench.record();
+    // The decider's review the loop's Build answers.
+    record.review = Some(TicketReview {
+        format: Format,
+        passes: Vec::new(),
+        answered_reviews: Vec::new(),
+        answering: vec![PullRequestReview {
+            id: 7_000_000_001,
+            author: Author {
+                name: "maintainer".to_owned(),
+                relation: Relation::Decider,
+            },
+            body: "Say hello in capitals.".to_owned(),
+            comments: Vec::new(),
+        }],
+        relayed: Vec::new(),
+        build: None,
+        last_fix: None,
+    });
     record.delivery = Some(TicketDelivery {
         format: Format,
         pull_request: Some(DeliveredPullRequest {
@@ -419,9 +452,61 @@ fn a_held_ticket_with_an_open_pull_request_is_not_rebased() {
         Err(stop @ Stop::BaseHeld { commit, .. }) if *commit == held => stop.to_string(),
         other => panic!("{other:?}\n{printed}"),
     };
-    assert!(text.contains("unless its pull request is open"), "{text}");
+    assert!(
+        text.contains("unless its pull request is open")
+            && text.contains("in a clone of their own and pushes it to the pull request")
+            && text.contains("quarantines the project")
+            && !text.contains("a person rebases that one"),
+        "{text}"
+    );
     assert!(held_rebases(&bench).is_empty());
     assert_eq!(worktree_head(&bench), start);
+
+    // The person's rebase onto the fix, in a clone of their own.
+    let clone = bench.tmp.path().join("person");
+    let env = &bench.env;
+    let bare = bench.remote.bare.to_str().unwrap();
+    env.run(bench.tmp.path(), &["clone", "--quiet", bare, "person"])
+        .unwrap();
+    env.run(&clone, &["switch", "--quiet", BRANCH]).unwrap();
+    env.run(&clone, &["rebase", "--quiet", "origin/main"])
+        .unwrap();
+    env.run(
+        &clone,
+        &["push", "--quiet", "--force-with-lease", "origin", BRANCH],
+    )
+    .unwrap();
+    let pushed = bench.remote_branch().unwrap();
+    assert_ne!(pushed, start);
+    let before = local_branch(&bench);
+
+    let (ended, printed) = bench.continue_ticket(Vec::new());
+    assert!(
+        matches!(&ended, Err(Stop::Watched { .. })),
+        "{ended:?}\n{printed}"
+    );
+    let delivery = bench.record().delivery.unwrap();
+    assert_eq!(delivery.ended.unwrap().why, EndedWhy::HeadMoved);
+    assert_eq!(state_of(&bench).0, Status::Active(Stage::Watch));
+    // The next command steps nothing, its following ended, so no Build step
+    // reaches the held commit's rebase; and Owlshift's branch is where its
+    // run file says, which is what the isolation check compares.
+    let (next, printed) = bench.continue_ticket(Vec::new());
+    assert!(
+        matches!(&next, Err(Stop::Refused(why)) if why.starts_with("nothing to continue")),
+        "{next:?}\n{printed}"
+    );
+    assert!(bench.dirs().quarantine().unwrap().is_none());
+    assert_eq!(local_branch(&bench), before);
+    assert_eq!(before, start);
+    let run = fs::read_to_string(bench.dirs().run_file(&ticket())).unwrap();
+    assert_eq!(
+        TicketRun::parse(&run).unwrap().tip.as_deref(),
+        Some(&*start)
+    );
+    assert_eq!(worktree_head(&bench), start);
+    assert_eq!(bench.remote_branch().unwrap(), pushed);
+    assert!(held_rebases(&bench).is_empty());
 }
 
 /// Criteria 1 and 2: the base's setup breaks before any of the branch's
