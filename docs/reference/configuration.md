@@ -394,6 +394,14 @@ Whether two Owlshift tickets may build on the same file at once: "exclusive" (th
 # overlap = "exclusive"
 ```
 
+#### `policy.refresh_exempt`
+
+Paths whose change on the default branch never refreshes a pull request Owlshift delivered, for an overlap or for merge on green. Patterns from the repository's root: `*` stands for one part or any text inside one, `**` for any number of parts, as in "docs/**" (a folder) or "**/*.md" (an ending); at most 32. A conflict still gets its rebase run, but two clean edits to such a file merge on checks that saw only one of them: list only what the project's checks never read. Read at the default branch's head. Default: none, nothing is exempt.
+
+```toml
+# refresh_exempt = ["docs/**", "**/*.md"]
+```
+
 #### `policy.base_repair`
 
 Whether a default branch that breaks the gate files repair tickets, up to two per break, which Owlshift admits itself and runs before the others: true or false. Default: `true`.

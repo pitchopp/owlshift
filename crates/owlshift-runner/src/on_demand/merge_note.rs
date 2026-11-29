@@ -126,7 +126,7 @@ impl OnDemand<'_> {
                     &p.checkout,
                     pushed,
                     at_push,
-                    &p.base.commit,
+                    (&p.base.branch, &p.base.commit),
                 )
                 .disjoint()
             });

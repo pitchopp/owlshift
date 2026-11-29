@@ -211,6 +211,42 @@ enum Part {
     One,
     /// `**`: any number of parts, none included.
     Any,
+    /// A part holding `*` inside it, such as `*.md` ([`Pattern::refresh`]
+    /// alone, OWL-656): its text between the `*`s, at least two pieces,
+    /// those between two `*`s never empty. It matches one part that starts
+    /// with the first piece, ends with the last and holds the others in
+    /// order between them, none overlapping, in any ASCII case.
+    Name(Vec<String>),
+}
+
+/// Whether the path part `part` matches [`Part::Name`]'s `pieces`: the
+/// first a prefix, the last a suffix, the others in order between them, none
+/// overlapping another, compared byte by byte in any ASCII case.
+fn name_matches(pieces: &[String], part: &str) -> bool {
+    let (Some((first, rest)), bytes) = (pieces.split_first(), part.as_bytes()) else {
+        return false;
+    };
+    let Some((last, middle)) = rest.split_last() else {
+        return false;
+    };
+    let (first, last) = (first.as_bytes(), last.as_bytes());
+    if bytes.len() < first.len() + last.len()
+        || !bytes[..first.len()].eq_ignore_ascii_case(first)
+        || !bytes[bytes.len() - last.len()..].eq_ignore_ascii_case(last)
+    {
+        return false;
+    }
+    let (mut at, end) = (first.len(), bytes.len() - last.len());
+    for piece in middle.iter().map(String::as_bytes) {
+        let found = (at..end)
+            .take_while(|start| start + piece.len() <= end)
+            .find(|&start| bytes[start..start + piece.len()].eq_ignore_ascii_case(piece));
+        match found {
+            Some(start) => at = start + piece.len(),
+            None => return false,
+        }
+    }
+    true
 }
 
 /// A named resource's pattern (`stack.resources`): a path from the
@@ -232,6 +268,40 @@ impl Pattern {
     /// part, `*` or `**`: `*.sql` or `a**` is refused, since `*` never stands
     /// for part of a name. Adjacent `**` parts are kept as one.
     pub fn new(text: &str) -> Result<Self, &'static str> {
+        Self::parse(text, false)
+    }
+
+    /// A pattern of `policy.refresh_exempt` (OWL-656; architecture section
+    /// 5, "Tolerated overlap", "Exempt paths"): [`Self::new`]'s, where a `*`
+    /// may also stand for any text inside one part, as in `**/*.md` or
+    /// `docs/*-notes.md`. Refused besides: `**` inside a part, `?`, `[`,
+    /// `]`, `{` and `}`, which it does not read, and a pattern without a
+    /// letter of text, such as `**` or `**/*`, which would exempt every path.
+    pub fn refresh(text: &str) -> Result<Self, &'static str> {
+        if text.contains(['?', '[', ']', '{', '}']) {
+            return Err(
+                "holds `?`, `[`, `]`, `{` or `}`, which it does not read: only `*` \
+                        stands for other text",
+            );
+        }
+        let pattern = Self::parse(text, true)?;
+        let texted = pattern.parts.iter().any(|part| match part {
+            Part::Literal(_) => true,
+            Part::Name(pieces) => pieces.iter().any(|piece| !piece.is_empty()),
+            Part::One | Part::Any => false,
+        });
+        if !texted {
+            return Err(
+                "names no text, so it would exempt every path: name a folder, as in \
+                        `docs/**`, or an ending, as in `**/*.md`",
+            );
+        }
+        Ok(pattern)
+    }
+
+    /// Checks and keeps `text`; `names`: a `*` may stand for text inside a
+    /// part ([`Self::refresh`]).
+    fn parse(text: &str, names: bool) -> Result<Self, &'static str> {
         if text.chars().any(char::is_control) {
             return Err("holds a control character");
         }
@@ -256,6 +326,13 @@ impl Pattern {
                 "" | "." | ".." => return Err("has an empty, `.` or `..` part"),
                 "*" => Part::One,
                 "**" => Part::Any,
+                _ if names && part.contains("**") => {
+                    return Err("has `**` inside a part: `**` stands for whole parts, and \
+                                one `*` for any text inside a part");
+                }
+                _ if names && part.contains('*') => {
+                    Part::Name(part.split('*').map(str::to_owned).collect())
+                }
                 _ if part.contains('*') => {
                     return Err(
                         "has a part holding `*` that is neither `*` nor `**`: a `*` \
@@ -319,6 +396,9 @@ impl Pattern {
                     }
                     Part::One if j < len => reached[i + 1][j + 1] = true,
                     Part::Literal(literal) if j < len && literal.eq_ignore_ascii_case(path[j]) => {
+                        reached[i + 1][j + 1] = true;
+                    }
+                    Part::Name(pieces) if j < len && name_matches(pieces, path[j]) => {
                         reached[i + 1][j + 1] = true;
                     }
                     _ => {}
@@ -406,6 +486,50 @@ impl fmt::Display for NamedResourceError {
 }
 
 impl std::error::Error for NamedResourceError {}
+
+/// The most patterns `policy.refresh_exempt` may list.
+pub const MAX_REFRESH_EXEMPT: usize = 32;
+
+/// The paths a change of the base branch never refreshes a pull request for
+/// (`policy.refresh_exempt`, OWL-656; architecture section 5, "Tolerated
+/// overlap", "Exempt paths", and "Merge on green", "The base the checks ran
+/// on"), each a [`Pattern::refresh`]. Empty, the default, exempts nothing.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RefreshExempt {
+    patterns: Vec<Pattern>,
+}
+
+impl RefreshExempt {
+    /// Checks and keeps `texts`, at most [`MAX_REFRESH_EXEMPT`]; `Err` names
+    /// the pattern and what is wrong with it.
+    pub fn new<S: AsRef<str>>(texts: &[S]) -> Result<Self, String> {
+        if texts.len() > MAX_REFRESH_EXEMPT {
+            return Err(format!(
+                "{} patterns listed, over the {MAX_REFRESH_EXEMPT} it takes",
+                texts.len()
+            ));
+        }
+        let patterns = texts
+            .iter()
+            .map(|text| {
+                let text = text.as_ref();
+                Pattern::refresh(text).map_err(|reason| format!("{text:?} {reason}"))
+            })
+            .collect::<Result<_, _>>()?;
+        Ok(Self { patterns })
+    }
+
+    /// Whether it exempts nothing.
+    pub fn is_empty(&self) -> bool {
+        self.patterns.is_empty()
+    }
+
+    /// Whether a change of `path`, a path from the repository's root as git
+    /// prints it, `/` between its parts on every system, needs no refresh.
+    pub fn covers(&self, path: &str) -> bool {
+        self.patterns.iter().any(|pattern| pattern.matches(path))
+    }
+}
 
 /// What a ticket holds, from its intake on ([`held`]).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -613,6 +737,76 @@ mod tests {
         let names: Vec<&str> = kept.iter().map(|(name, _)| name).collect();
         assert_eq!(names, ["a", "b"]);
         assert!(kept.contains("a") && !kept.contains("A"));
+    }
+
+    /// OWL-656: a refresh pattern reads `*` inside a part too, part by part
+    /// and in any ASCII case, its pieces never overlapping; an empty list
+    /// covers nothing.
+    #[test]
+    fn a_refresh_exemption_covers_the_paths_its_patterns_match() {
+        let exempt = RefreshExempt::new(&["docs/**", "**/*.md", "notes/*-draft*.txt"]).unwrap();
+        for path in [
+            "docs/EXTERNAL_SERVICES.md",
+            "docs/a/b/schema.sql",
+            "README.md",
+            "Docs/x.rs",
+            "backend/README.MD",
+            ".claude/rules/ci-and-tests.md",
+            "notes/q4-draft.txt",
+            "notes/q4-draft-2.TXT",
+        ] {
+            assert!(exempt.covers(path), "{path}");
+        }
+        for path in [
+            "backend/app.py",
+            "README.md.orig",
+            "docsx/a.md.bak",
+            ".github/workflows/deploy.yml",
+            "md",
+            "notes/q4.txt",
+            "notes/a/q4-draft.txt",
+        ] {
+            assert!(!exempt.covers(path), "{path}");
+        }
+        // The first and last pieces never overlap, nor the middle ones.
+        let pattern = Pattern::refresh("a*a").unwrap();
+        assert!(!pattern.matches("a") && pattern.matches("aa") && pattern.matches("aXa"));
+        let middle = Pattern::refresh("x*ab*ba*y").unwrap();
+        assert!(!middle.matches("xaby") && !middle.matches("xabay"));
+        assert!(middle.matches("xabbay") && middle.matches("xAB-BAy"));
+        assert!(Pattern::refresh("é*.md").unwrap().matches("été.md"));
+        assert!(RefreshExempt::default().is_empty() && !RefreshExempt::default().covers("a.md"));
+        assert!(!exempt.is_empty());
+    }
+
+    /// OWL-656: what a refresh pattern refuses beyond a named resource's,
+    /// and the list's bound; a named resource still refuses `*` inside a
+    /// part.
+    #[test]
+    fn refresh_patterns_that_could_exempt_by_surprise_are_refused() {
+        for (text, reason) in [
+            ("**", "names no text"),
+            ("**/*", "names no text"),
+            ("*/**", "names no text"),
+            ("docs/a**", "`**` inside a part"),
+            ("**/**.md", "`**` inside a part"),
+            ("docs/?.md", "`?`"),
+            ("docs/[ab].md", "`[`"),
+            ("**/*.{md,txt}", "`{`"),
+            ("docs\\a.md", "`\\`"),
+            ("docs/", "ends with `/`"),
+            ("", "is empty"),
+        ] {
+            let error = Pattern::refresh(text).unwrap_err();
+            assert!(error.contains(reason), "{text:?}: {error}");
+        }
+        let error = RefreshExempt::new(&["docs/**", "docs/*?"]).unwrap_err();
+        assert!(error.starts_with("\"docs/*?\" holds"), "{error}");
+        let many = vec!["docs/**"; MAX_REFRESH_EXEMPT + 1];
+        let error = RefreshExempt::new(&many).unwrap_err();
+        assert!(error.contains("over the 32"), "{error}");
+        assert!(RefreshExempt::new(&vec!["docs/**"; MAX_REFRESH_EXEMPT]).is_ok());
+        assert!(Pattern::new("**/*.md").is_err());
     }
 
     #[test]

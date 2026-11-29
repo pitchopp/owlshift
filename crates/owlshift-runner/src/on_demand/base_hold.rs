@@ -533,7 +533,11 @@ impl OnDemand<'_> {
         );
         let git = self.executor.git.clone();
         let checkout = p.checkout.clone();
-        let moved = |start: &str| held::base_moved_on(&git, &checkout, start, None, &head, &reach);
+        // The exempt paths spare a delivered pull request its refresh only
+        // (OWL-656): a Build not delivered yet rebases on them as before.
+        let none = owlshift_core::resource::RefreshExempt::default();
+        let moved =
+            |start: &str| held::base_moved_on(&git, &checkout, start, None, &head, &reach, &none);
         let Some(rebased) =
             self.onto_base(p, command, dispatched, state, Onto::Yielded, &moved, sink)?
         else {
