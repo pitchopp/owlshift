@@ -403,28 +403,27 @@ impl Bench {
     }
 }
 
-/// Whether the UI's stand-in runs at `pid`: `ps` shows a process there that
-/// is not a zombie, whose command is the stand-in's (`ui --listener-fd`). On
-/// macOS `kill -0` finds a zombie until launchd reads its end, and under load
-/// the pid space went round every 20 s, so a pid can be another process's
-/// (OWL-671). A `ps` that fails otherwise than by finding no process tells
-/// nothing: the UI counts as running, and the wait goes on.
+/// Whether the UI's stand-in runs at `pid`: a process there that is not a
+/// zombie, whose command is the stand-in's (`ui --listener-fd`). On macOS
+/// `kill -0` finds a zombie until launchd reads its end, and under load the
+/// pid space went round every 20 s, so a pid can be another process's
+/// (OWL-671). Read without `ps`, which a gate confined by Seatbelt may not
+/// exec (OWL-110, OWL-677).
 fn ui_runs(pid: u32) -> bool {
-    let output = Command::new("ps")
-        .args(["-ww", "-o", "stat=,command=", "-p", &pid.to_string()])
-        .output()
-        .unwrap();
-    let row = String::from_utf8_lossy(&output.stdout);
-    let row = row.trim();
-    if row.is_empty() {
-        return !output.stderr.is_empty();
-    }
-    !row.starts_with('Z') && row.contains(" ui --listener-fd ")
+    let state = test_proc::try_state(pid);
+    !state.is_empty()
+        && !state.starts_with('Z')
+        && test_proc::command(pid).contains(" ui --listener-fd ")
 }
 
+// A process's state and command, with no `ps` (OWL-110, OWL-677).
+#[path = "../../owlshift-platform/src/test_proc.rs"]
+#[allow(dead_code)]
+mod test_proc;
+
 /// For a wait on the UI's end that timed out (OWL-671): which half is
-/// missing, what `ps` says of `pid`, and who listens on `port` as `lsof`
-/// says, or why it could not.
+/// missing, the state and command of `pid`, and who listens on `port` as
+/// `lsof` says, or why it could not.
 fn ui_diagnosis(port: u16, pid: u32) -> String {
     let run = |program: &str, args: &[&str]| match Command::new(program).args(args).output() {
         Ok(output) => format!(
@@ -439,13 +438,10 @@ fn ui_diagnosis(port: u16, pid: u32) -> String {
         Err(error) => format!("not free: {error}"),
     };
     let runs = ui_runs(pid);
-    let pid = pid.to_string();
     format!(
-        "the UI runs: {runs}; port {port}: {bind}\n--- ps, pid {pid}\n{}--- lsof, port {port}\n{}",
-        run(
-            "ps",
-            &["-ww", "-o", "pid,ppid,stat,lstart,command", "-p", &pid]
-        ),
+        "the UI runs: {runs}; port {port}: {bind}\n--- pid {pid}: state {:?}, command {:?}\n--- lsof, port {port}\n{}",
+        test_proc::try_state(pid),
+        test_proc::command(pid),
         run("lsof", &["-nP", &format!("-iTCP:{port}"), "-sTCP:LISTEN"]),
     )
 }
