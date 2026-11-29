@@ -177,9 +177,7 @@ pub fn forget(
 }
 
 fn nothing_to_forget(ticket: &TicketId) -> Stop {
-    Stop::Refused(format!(
-        "nothing to forget: Owlshift keeps nothing on {ticket}"
-    ))
+    Stop::Refused(format!("nothing to forget: I keep nothing on {ticket}"))
 }
 
 impl fmt::Display for Forgotten {
@@ -203,7 +201,7 @@ impl fmt::Display for Forgotten {
             } => {
                 write!(
                     f,
-                    "Forgot what Owlshift kept on {ticket}: dropped {}; kept {}.",
+                    "Forgot what I kept on {ticket}: dropped {}; kept {}.",
                     list(&dropped(record)),
                     list(&kept_parts(kept))
                 )?;
@@ -217,7 +215,7 @@ impl fmt::Display for Forgotten {
             } => {
                 write!(
                     f,
-                    "Forgot what Owlshift kept on {ticket}, whose record could not be read: \
+                    "Forgot what I kept on {ticket}, whose record could not be read: \
                      {why}. Kept {}, from what still reads; dropped the rest.",
                     list(&kept_parts(kept))
                 )?;

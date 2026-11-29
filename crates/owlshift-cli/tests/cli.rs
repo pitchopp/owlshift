@@ -398,7 +398,7 @@ fn uninstall_purges_owlshifts_entries_and_leaves_the_rest() {
     assert!(
         said.contains(&format!("Removed the personal file {}", personal.display()))
             && said.contains(&format!(
-                "Left in place, not Owlshift's or still listing what was not removed: {}",
+                "Left in place, not mine or still listing what was not removed: {}",
                 data.join("notes.txt").display()
             )),
         "{said}"
@@ -2071,7 +2071,7 @@ fn forget_refuses_a_ticket_owlshift_keeps_nothing_on() {
     assert!(!output.status.success());
     assert_eq!(
         stderr(&output),
-        "owlshift: Not run: nothing to forget: Owlshift keeps nothing on DEMO-1\n"
+        "owlshift: Not run: nothing to forget: I keep nothing on DEMO-1\n"
     );
     assert!(!config_dir.path().join("data").exists());
 }

@@ -1663,7 +1663,7 @@ mod tests {
         assert!(
             text.contains(
                 "    DEMO-2 [ready, handed back]: handed back to a person: its HANDBACK comment \
-                 says what was read; to give it back to Owlshift, move it back to `Todo` after its \
+                 says what was read; to give it back to me, move it back to `Todo` after its \
                  HANDBACK comment, or `owlshift do DEMO-2` (since 2026-11-22 10:00)\n"
             ),
             "{text}"

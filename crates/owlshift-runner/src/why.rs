@@ -447,7 +447,7 @@ pub fn phrase(wait: &Waiting) -> String {
             // A head no check ran on is not said to be green (OWL-657).
             let no_checks = data.get("no_checks").and_then(Value::as_bool) == Some(true);
             format!(
-                "pull request #{pr} {} and waits for a person: Owlshift will not merge it, as \
+                "pull request #{pr} {} and waits for a person: I will not merge it, as \
                  {reason}",
                 crate::merge::standing_words(no_checks)
             )
@@ -1611,10 +1611,10 @@ fn render_base(out: &mut String, check: &Check) {
             // commit on the branch in Owlshift's checkout quarantines.
             let _ = writeln!(
                 out,
-                "  an open pull request on it is not rebased by Owlshift: rebase it onto the \
+                "  an open pull request on it is not rebased by me: rebase it onto the \
                  default branch's head, once that head passes, in a clone of your own and push it \
-                 to the pull request; Owlshift then stops following it, at once on `owlshift \
-                 continue <ticket>`. A commit on its branch in Owlshift's own checkout \
+                 to the pull request; I then stop following it, at once on `owlshift \
+                 continue <ticket>`. A commit on its branch in my own checkout \
                  quarantines the project"
             );
         }
@@ -1880,7 +1880,7 @@ mod tests {
             [
                 (
                     "LOC-1475",
-                    "pull request #1590 is green and waits for a person: Owlshift will not merge \
+                    "pull request #1590 is green and waits for a person: I will not merge \
                      it, as the ticket carries the project's exclusion label"
                         .to_owned()
                 ),
@@ -2332,7 +2332,7 @@ mod tests {
             claim: None,
         };
         let said = "handed back to a person at 2026-11-22T10:00:00Z: every step of its plan is a \
-                    person's (1 step); to give it back to Owlshift, move it back to `Todo` after \
+                    person's (1 step); to give it back to me, move it back to `Todo` after \
                     its HANDBACK comment, or `owlshift do OWL-1`\n";
         let one = render(&report);
         assert!(one.contains(&format!("\nnow: {said}")), "{one}");

@@ -559,7 +559,7 @@ fn prompt(dirs: &ProjectDirs, project: &str, shown: &MarkerState) -> String {
         ));
     }
     printable(&format!(
-        "{project} is quarantined: Owlshift refuses it on this machine. {said}\
+        "{project} is quarantined: I refuse it on this machine. {said}\
          Clearing it keeps the dedicated checkout ({}) and the worktrees ({}) as they are: \
          whatever the runs changed there stays, and the next runs start from it, each ticket's \
          run file taken afresh from its refs. To start from a fresh clone instead, keep the \

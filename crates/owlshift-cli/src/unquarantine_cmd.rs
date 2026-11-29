@@ -26,7 +26,7 @@ pub fn run(config: &Effective) -> ExitCode {
             ExitCode::SUCCESS
         }
         Ok(Cleared::Kept) => {
-            println!("\nKept: the quarantine stands, and Owlshift still refuses the project.");
+            println!("\nKept: the quarantine stands, and I still refuse the project.");
             ExitCode::FAILURE
         }
         Ok(Cleared::Cleared { .. }) => {
