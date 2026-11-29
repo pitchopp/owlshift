@@ -206,9 +206,10 @@ requires = \">={}.{}\"
 # deleting the tree empties it. Credential, `GIT_` and loader variables are
 # refused. Default: none.
 {run_caches}# Folders your build writes, such as cargo's `target`, that a new worktree
-# starts with: copied, copy-on-write, from the last worktree whose gate
-# passed, then aged so that only what was built from the dependencies stays
-# built. Each must be a folder git ignores, at most 8. Default: none.
+# starts with: copied, copy-on-write where the file system can, from the
+# last worktree whose gate passed, then aged so that only what was built
+# from the dependencies stays built. Each must be a folder git ignores, at
+# most 8. Default: none.
 {warm}# The files agents receive as the project's rules, taken whole from the
 # default branch, at most 32 and 64 KiB together, each required to exist.
 # Left out, the root AGENTS.md when there is one; [] sends no rule.

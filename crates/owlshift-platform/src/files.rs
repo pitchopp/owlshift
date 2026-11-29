@@ -7,10 +7,12 @@ use std::path::Path;
 use std::time::SystemTime;
 
 /// Copies the folder `src`, a path from the folder `src_root` with `/`
-/// between its parts, to `dst` from `dst_root`, copy-on-write: each regular
-/// file is cloned (`fclonefileat` on macOS, the `FICLONE` ioctl on Linux),
-/// so the copy shares its blocks until either side is written (OWL-678,
-/// architecture section 8, "A warm start").
+/// between its parts, to `dst` from `dst_root`, copy-on-write where the file
+/// system can: each regular file is cloned (`fclonefileat` on macOS, the
+/// `FICLONE` ioctl on Linux), so the copy shares its blocks until either
+/// side is written, and its bytes are copied where the file system cannot
+/// clone, on ext4 or across volumes (OWL-678, architecture section 8, "A
+/// warm start").
 ///
 /// The roots are the caller's and may lie under links. Below them, every
 /// level is opened relative to the one above with `O_NOFOLLOW`, so no
@@ -24,10 +26,9 @@ use std::time::SystemTime;
 /// the latter set no newer than `newest` when it is given. A file keeps its
 /// permission bits, those beyond `0o777` dropped; a folder is made `0o755`.
 ///
-/// `NotFound` when a part of `src` is missing; `Unsupported` when the file
-/// system cannot clone (another volume, or none of copy-on-write) and on
-/// systems other than macOS and Linux. A failure leaves what was made: the
-/// caller removes `dst`.
+/// `NotFound` when a part of `src` is missing; `Unsupported` on systems
+/// other than macOS and Linux. A failure leaves what was made: the caller
+/// removes `dst`.
 pub fn clone_tree(
     src_root: &Path,
     src: &str,
@@ -179,21 +180,27 @@ mod clone {
         }
     }
 
-    /// The permission bits a copy of `file` is made with; `fclonefileat`
-    /// keeps them itself.
-    #[cfg(target_os = "linux")]
-    fn mode(file: &OwnedFd) -> io::Result<Mode> {
+    /// The entry `name` of `to`, made for a copy of `file`: a regular file
+    /// with its permission bits, never through a link.
+    fn create(file: &OwnedFd, to: &OwnedFd, name: &CStr) -> io::Result<OwnedFd> {
         use std::os::unix::fs::PermissionsExt;
         let mode = File::from(file.try_clone()?)
             .metadata()?
             .permissions()
             .mode();
-        Ok(Mode::from_raw_mode((mode & 0o777) as _))
+        Ok(openat(
+            to,
+            name,
+            OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+            Mode::from_raw_mode((mode & 0o777) as _),
+        )?)
     }
 
-    /// The file system's refusal to clone, as `Unsupported`.
-    fn unsupported(error: Errno) -> io::Error {
-        if [
+    /// Whether `error` is the file system's refusal to clone: another
+    /// volume, or one without copy-on-write, such as ext4 or a container's
+    /// overlay.
+    fn cannot_clone(error: Errno) -> bool {
+        [
             Errno::OPNOTSUPP,
             Errno::NOTSUP,
             Errno::XDEV,
@@ -202,51 +209,77 @@ mod clone {
             Errno::NOSYS,
         ]
         .contains(&error)
-        {
-            io::Error::new(
-                io::ErrorKind::Unsupported,
-                format!("the file system cannot clone a file: {error}"),
-            )
-        } else {
-            error.into()
-        }
     }
 
+    /// Copies `file`'s bytes into `made`, the file systems' own way where
+    /// they have one (`copy_file_range` on Linux).
+    fn copy_bytes(file: &OwnedFd, made: OwnedFd) -> io::Result<()> {
+        io::copy(&mut File::from(file.try_clone()?), &mut File::from(made))?;
+        Ok(())
+    }
+
+    #[cfg(test)]
+    thread_local! {
+        /// Set by a test: the copy is made byte by byte, as on a file system
+        /// that cannot clone.
+        pub(super) static NO_CLONE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+
+    #[cfg(not(test))]
+    fn no_clone() -> bool {
+        false
+    }
+
+    #[cfg(test)]
+    fn no_clone() -> bool {
+        NO_CLONE.get()
+    }
+
+    /// Copies `file` to the entry `name` of `to`: cloned where the file
+    /// system can, its bytes copied where it cannot.
     #[cfg(target_os = "macos")]
     fn clone_file(file: &OwnedFd, to: &OwnedFd, name: &CStr) -> io::Result<()> {
         use std::os::fd::AsRawFd;
         /// `<sys/clonefile.h>`: a link is cloned as a link, which the libc
         /// crate does not name.
         const CLONE_NOFOLLOW: u32 = 0x0001;
-        // SAFETY: both descriptors are open for the whole call and `name` is
-        // a NUL-terminated string that outlives it; `fclonefileat` reads
-        // them and writes nothing of ours.
-        let made = unsafe {
-            libc::fclonefileat(
-                file.as_raw_fd(),
-                to.as_raw_fd(),
-                name.as_ptr(),
-                CLONE_NOFOLLOW,
-            )
-        };
-        if made == 0 {
-            return Ok(());
+        if !no_clone() {
+            // SAFETY: both descriptors are open for the whole call and
+            // `name` is a NUL-terminated string that outlives it;
+            // `fclonefileat` reads them and writes nothing of ours.
+            let made = unsafe {
+                libc::fclonefileat(
+                    file.as_raw_fd(),
+                    to.as_raw_fd(),
+                    name.as_ptr(),
+                    CLONE_NOFOLLOW,
+                )
+            };
+            if made == 0 {
+                return Ok(());
+            }
+            let error = io::Error::last_os_error();
+            if !Errno::from_io_error(&error).is_some_and(cannot_clone) {
+                return Err(error);
+            }
         }
-        Err(unsupported(
-            Errno::from_io_error(&io::Error::last_os_error()).unwrap_or(Errno::IO),
-        ))
+        copy_bytes(file, create(file, to, name)?)
     }
 
+    /// Copies `file` to the entry `name` of `to`: cloned where the file
+    /// system can, its bytes copied where it cannot.
     #[cfg(target_os = "linux")]
     fn clone_file(file: &OwnedFd, to: &OwnedFd, name: &CStr) -> io::Result<()> {
         use std::os::fd::AsFd;
-        let made = openat(
-            to,
-            name,
-            OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC,
-            mode(file)?,
-        )?;
-        rustix::fs::ioctl_ficlone(made.as_fd(), file.as_fd()).map_err(unsupported)
+        let made = create(file, to, name)?;
+        if !no_clone() {
+            match rustix::fs::ioctl_ficlone(made.as_fd(), file.as_fd()) {
+                Ok(()) => return Ok(()),
+                Err(error) if !cannot_clone(error) => return Err(error.into()),
+                Err(_) => {}
+            }
+        }
+        copy_bytes(file, made)
     }
 }
 
@@ -411,42 +444,41 @@ mod tests {
             .set_modified(long_ago)
             .unwrap();
         let newest = SystemTime::now() - Duration::from_secs(3_600);
+        let mode = |path: &std::path::Path| {
+            use std::os::unix::fs::PermissionsExt;
+            fs::metadata(path).unwrap().permissions().mode() & 0o777
+        };
+        let owners = std::os::unix::fs::PermissionsExt::from_mode(0o744);
+        fs::set_permissions(src.join("old"), owners).unwrap();
 
-        let made = clone_tree(
-            dir.path(),
-            "work/target",
-            dir.path(),
-            "copy/target",
-            Some(newest),
-        );
-        if made
-            .as_ref()
-            .is_err_and(|error| error.kind() == std::io::ErrorKind::Unsupported)
-        {
-            // A temporary folder on a file system that cannot clone.
-            return;
+        // Cloned, then copied byte by byte as on a file system that cannot
+        // clone (ext4, a container's overlay): the same copy.
+        for (no_clone, dst) in [(false, "cloned/target"), (true, "copied/target")] {
+            super::clone::NO_CLONE.set(no_clone);
+            clone_tree(dir.path(), "work/target", dir.path(), dst, Some(newest)).unwrap();
+            let copy = dir.path().join(dst);
+            assert_eq!(
+                fs::read(copy.join("debug/deps/libx.rlib")).unwrap(),
+                b"rlib"
+            );
+            let modified = |path: &std::path::Path| fs::metadata(path).unwrap().modified().unwrap();
+            assert_eq!(modified(&copy.join("debug/deps/libx.rlib")), newest);
+            assert_eq!(modified(&copy.join("old")), long_ago);
+            assert_eq!(mode(&copy.join("old")), 0o744, "{dst}");
+            assert!(modified(&copy) <= newest);
+            assert_eq!(fs::read_link(copy.join("debug/link")).unwrap(), outside);
+            assert!(
+                fs::symlink_metadata(copy.join("debug/link"))
+                    .unwrap()
+                    .is_symlink()
+            );
+            assert!(!copy.join("fifo").exists());
         }
-        made.unwrap();
-        let copy = dir.path().join("copy/target");
-        assert_eq!(
-            fs::read(copy.join("debug/deps/libx.rlib")).unwrap(),
-            b"rlib"
-        );
-        let modified = |path: &std::path::Path| fs::metadata(path).unwrap().modified().unwrap();
-        assert_eq!(modified(&copy.join("debug/deps/libx.rlib")), newest);
-        assert_eq!(modified(&copy.join("old")), long_ago);
-        assert!(modified(&copy) <= newest);
-        assert_eq!(fs::read_link(copy.join("debug/link")).unwrap(), outside);
-        assert!(
-            fs::symlink_metadata(copy.join("debug/link"))
-                .unwrap()
-                .is_symlink()
-        );
-        assert!(!copy.join("fifo").exists());
+        super::clone::NO_CLONE.set(false);
         // The source is as it was, and a second copy onto it is refused.
         assert_eq!(fs::read(src.join("debug/deps/libx.rlib")).unwrap(), b"rlib");
         assert_eq!(
-            clone_tree(dir.path(), "work/target", dir.path(), "copy/target", None)
+            clone_tree(dir.path(), "work/target", dir.path(), "cloned/target", None)
                 .unwrap_err()
                 .kind(),
             std::io::ErrorKind::AlreadyExists

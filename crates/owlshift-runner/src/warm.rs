@@ -1,6 +1,7 @@
 //! A warm start (OWL-678; architecture section 8, "A warm start"): the
 //! folders a build writes (`stack.warm`, such as `target`) copied,
-//! copy-on-write, into a worktree that holds no build yet, from the project's
+//! copy-on-write where the file system can, into a worktree that holds no
+//! build yet, from the project's
 //! slot, which the last gate that passed filled.
 //!
 //! The slot is `.warm/slot` in the project's run-cache tree

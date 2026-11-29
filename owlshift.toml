@@ -75,8 +75,9 @@ gate_env = []
 # `allow_caches`. Default: none.
 caches = []
 # Folders a build writes that a new worktree starts with (OWL-678): copied,
-# copy-on-write, from the last worktree whose gate passed, then aged so that
-# only what was built from the dependencies stays built. Left commented out
+# copy-on-write where the file system can, from the last worktree whose gate
+# passed, then aged so that only what was built from the dependencies stays
+# built. Left commented out
 # until the machine that runs this project has an Owlshift that reads it:
 # one that does not refuses the file. Default: none.
 # warm = ["target"]

@@ -379,10 +379,11 @@ pub struct Stack {
     #[schemars(extend("maxProperties" = 16))]
     pub run_caches: BTreeMap<String, String>,
     /// The folders a build writes, such as `target` for cargo, that a new
-    /// worktree starts with (OWL-678): the runner copies them, copy-on-write,
-    /// from the last worktree whose gate passed, then ages them below every
-    /// source of the worktree, so only what was built from the dependencies
-    /// stays built. Paths from the repository's root, `/` between their
+    /// worktree starts with (OWL-678): the runner copies them, copy-on-write
+    /// where the file system can, from the last worktree whose gate passed,
+    /// then ages them below every source of the worktree, so only what was
+    /// built from the dependencies stays built. Paths from the repository's
+    /// root, `/` between their
     /// parts, each a folder git ignores, none inside another or in `.git`,
     /// at most [`MAX_WARM_FOLDERS`]. A file using it requires an Owlshift
     /// that reads it.
