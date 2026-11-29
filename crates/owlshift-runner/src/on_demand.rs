@@ -1134,8 +1134,13 @@ impl fmt::Display for Stop {
                      Its Build goes on once {short} passes: after a fix, `owlshift gate --at \
                      {commit}` checks it again, as does the next commit on the default branch; \
                      a branch with commits of its own on {short} is rebased onto the default \
-                     branch's head once that head passes, unless its pull request is open: a \
-                     person rebases that one. `owlshift why` lists the tickets it holds."
+                     branch's head once that head passes, unless its pull request is open. \
+                     Owlshift does not rewrite an open pull request: to move it off {short}, a \
+                     person rebases it onto the default branch's head, once that head passes, in \
+                     a clone of their own and pushes it to the pull request, and Owlshift stops \
+                     following it at `owlshift continue {ticket}`; a commit on its branch in \
+                     Owlshift's own checkout quarantines the project. `owlshift why` lists the \
+                     tickets it holds."
                 )
             }
             Self::BaseHeld {
