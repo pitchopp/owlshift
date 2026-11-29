@@ -28,7 +28,21 @@ fn overlapping(files: &[(&str, &str)], verifying: bool) -> Bench {
 
 /// [`overlapping`] with the project's `policy` instead (OWL-653).
 fn overlapping_with(files: &[(&str, &str)], verifying: bool, policy: &str) -> Bench {
+    overlapping_seeded(&[], files, verifying, policy)
+}
+
+/// [`overlapping_with`], `main` first given `seeded` (OWL-656): files the
+/// delivery and a sibling then both change.
+fn overlapping_seeded(
+    seeded: &[(&str, &str)],
+    files: &[(&str, &str)],
+    verifying: bool,
+    policy: &str,
+) -> Bench {
     let bench = Bench::with("maintainer", "assignee = \"maintainer\"\n", policy);
+    if !seeded.is_empty() {
+        bench.merge_into_main(seeded);
+    }
     bench.verify_plays.set(verifying);
     let mut reply = bench.reply(Some("Hello"), Some(DONE));
     for (path, text) in files {
@@ -1368,6 +1382,125 @@ fn a_fix_push_onto_a_base_holding_the_siblings_change_clears_the_owed_refresh() 
     assert_eq!(
         merges[0]["sha"],
         json!(bench.remote_branch().unwrap()),
+        "{report}"
+    );
+}
+
+/// The project file of OWL-656's scenarios: overlaps tolerated, merge on
+/// green for every pull request, and Markdown exempt from the refresh.
+const EXEMPTING: &str = "overlap = \"rebase\"\nrefresh_exempt = [\"docs/**\", \"**/*.md\"]\n\
+                         [forge]\nmerge = \"all\"\n";
+
+/// A code file `main` holds before DEMO-1's Build (OWL-656): the delivery
+/// changes its last line, a sibling its first, so their merge is clean.
+const GREET: &str = "one\ntwo\nthree\nfour\nfive\n";
+
+/// The data of the moved bases merge on green told (OWL-520).
+fn moved_bases(bench: &Bench) -> Vec<Value> {
+    data_of(&bench.events(), EventKind::Decision, "watch")
+        .into_iter()
+        .filter(|data| data["watch"] == "base_moved")
+        .collect()
+}
+
+/// OWL-656, the ticket's acceptance: DEMO-1, delivered under merge on
+/// green on a project that exempts Markdown from the refresh, shares
+/// `AGENTS.md` with DEMO-2, whose merge changes that file cleanly. Neither
+/// the overlap nor merge on green's moved base refreshes it: `continue`
+/// says the next pass would merge, watch tells the move once as exempt,
+/// runs no rebase and merges the head it pushed.
+#[test]
+fn a_siblings_merge_on_an_exempt_markdown_file_merges_without_a_refresh() {
+    let bench = overlapping_with(&[("AGENTS.md", AGENTS_APPENDED)], false, EXEMPTING);
+    merged_sibling(&bench, &["AGENTS.md"], true);
+    let (pushed, at_push) = (bench.remote_branch().unwrap(), bench.remote_main());
+    let main = bench.merge_into_main(&[("AGENTS.md", AGENTS_PREPENDED)]);
+    let (outcome, printed) = bench.continue_ticket(Vec::new());
+    let said = match &outcome {
+        Err(stop @ Stop::Watched { .. }) => stop.to_string(),
+        other => panic!("{other:?}\n{printed}"),
+    };
+    assert!(
+        said.ends_with(
+            "the next pass of `owlshift watch` would merge it, once its read is green again \
+             (merge on green)."
+        ),
+        "{said}"
+    );
+    let mut pass = 0;
+    let (outcomes, lines, printed) = bench.watch_during(Vec::new(), Vec::new(), &mut |_| {
+        pass += 1;
+        later(&bench.clock);
+        pass < 6 && github_merges(&bench).is_empty()
+    });
+    let report = format!("{outcomes:?}\n{lines}\n{printed}");
+    assert!(outcomes.iter().all(Result::is_ok), "{report}");
+    assert!(refreshes_merged(&bench).is_empty(), "{report}");
+    assert!(rebase_runs(&bench).is_empty(), "{report}");
+    let rebases = data_of(&bench.events(), EventKind::Dispatch, "command")
+        .into_iter()
+        .filter(|data| data["command"] == "rebase")
+        .count();
+    assert_eq!(rebases, 0, "{report}");
+    let moved: Vec<Value> = moved_bases(&bench)
+        .iter()
+        .map(|data| {
+            json!([
+                data["reason"],
+                data["refresh"],
+                data["exempt"],
+                data["base_at_push"],
+                data["base"]
+            ])
+        })
+        .collect();
+    assert_eq!(
+        moved,
+        [json!(["exempt", false, ["AGENTS.md"], at_push, main])],
+        "{report}"
+    );
+    let line = "DEMO-1: pull request #1's base moved since the push, on paths it changes too that \
+                the project exempts from the refresh (AGENTS.md): no refresh rebase, it merges \
+                once read green twice";
+    assert_eq!(lines.matches(line).count(), 1, "{report}");
+    assert_eq!(
+        github_merges(&bench),
+        [json!({ "sha": pushed, "merge_method": "squash" })],
+        "{report}"
+    );
+}
+
+/// OWL-656: the same project, DEMO-2 sharing `AGENTS.md` and a code file
+/// with DEMO-1, its merge changing both cleanly. The code file is not
+/// exempt, so the overlap still gets its refresh, the runner's own merge
+/// (OWL-655), and the refreshed head merges on green.
+#[test]
+fn a_siblings_merge_on_shared_markdown_and_code_still_refreshes_under_an_exempt_list() {
+    let mine = GREET.replace("five", "FIVE");
+    let bench = overlapping_seeded(
+        &[("greet.rs", GREET)],
+        &[("AGENTS.md", AGENTS_APPENDED), ("greet.rs", &mine)],
+        false,
+        EXEMPTING,
+    );
+    merged_sibling(&bench, &["AGENTS.md", "greet.rs"], true);
+    let first_push = bench.remote_branch().unwrap();
+    let theirs = GREET.replace("one", "ONE");
+    let main = bench.merge_into_main(&[("AGENTS.md", AGENTS_PREPENDED), ("greet.rs", &theirs)]);
+    let runs = bench.briefs().len();
+    let mut pass = 0;
+    let (outcomes, lines, printed) = bench.watch_during(Vec::new(), Vec::new(), &mut |_| {
+        pass += 1;
+        later(&bench.clock);
+        pass < 8 && github_merges(&bench).is_empty()
+    });
+    let report = format!("{outcomes:?}\n{lines}\n{printed}");
+    assert!(outcomes.iter().all(Result::is_ok), "{report}");
+    let merge = assert_runner_merged(&bench, runs, &first_push, &main, "overlap");
+    assert_eq!(bench.remote_branch().unwrap(), merge, "{report}");
+    assert_eq!(
+        github_merges(&bench),
+        [json!({ "sha": merge, "merge_method": "squash" })],
         "{report}"
     );
 }

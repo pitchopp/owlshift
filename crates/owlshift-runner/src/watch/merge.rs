@@ -273,7 +273,8 @@ impl Watch<'_> {
         if due == MergeDue::Wait(MergeBlocker::BaseMoved)
             && let Some(at_push) = delivery.base_at_push.as_deref()
         {
-            let moved = self.moved_base(memory, ticket, pushed, at_push, &base_head);
+            let base = (delivery.base_branch.as_str(), base_head.as_str());
+            let moved = self.moved_base(memory, ticket, pushed, at_push, base);
             facts.disjoint = moved.disjoint();
             due = core::merge_due(&policy, &facts, &read);
             self.tell_moved(
@@ -728,15 +729,17 @@ impl Watch<'_> {
     /// section 5, "The base the checks ran on"): [`MovedBase::Refused`] once
     /// GitHub refused this head's merge on a moved base; else read in the
     /// dedicated checkout, under the project's lock the caller holds,
-    /// fetched first when it lacks one of the three commits. Nothing is
-    /// kept: a reading git could not make is made again at the next pass.
+    /// fetched first when it lacks one of the three commits, with the
+    /// project's `policy.refresh_exempt` at `base_head` of `branch` (OWL-656).
+    /// Nothing is kept: a reading git could not make is made again at the
+    /// next pass.
     fn moved_base(
         &self,
         memory: &Memory,
         ticket: &TicketId,
         pushed: &str,
         at_push: &str,
-        base_head: &str,
+        (branch, base_head): (&str, &str),
     ) -> MovedBase {
         if memory.following.moved_refused(ticket, pushed) {
             return MovedBase::Refused;
@@ -751,7 +754,7 @@ impl Watch<'_> {
             &checkout,
             pushed,
             at_push,
-            base_head,
+            (branch, base_head),
         )
     }
 

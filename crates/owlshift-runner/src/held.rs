@@ -24,7 +24,7 @@ use owlshift_contracts::review::Plan;
 use owlshift_core::collision::{self, Dispatched, InFlight, Shared, YieldWhy};
 use owlshift_core::decider::brief_zones;
 use owlshift_core::pipeline::Pipeline;
-use owlshift_core::resource::{self, Held, NamedResources, Pattern, Resource};
+use owlshift_core::resource::{self, Held, NamedResources, Pattern, RefreshExempt, Resource};
 use owlshift_core::state::TicketState;
 use owlshift_core::vocab::{Overlap, Stage, Variant};
 
@@ -530,7 +530,10 @@ pub fn unkept_warning(unkept: &[&Shared<String>]) -> Data {
 /// refresh: GitHub's checks ran on the merge with it. Watch and a repair
 /// read it the same way, so they never disagree. With no `since` and
 /// `pushed` a branch's head: whether the base changed what `reach` reaches
-/// since that branch parted from it.
+/// since that branch parted from it. A changed file `exempt` covers counts
+/// as unchanged (OWL-656; `policy.refresh_exempt` at `base`, "Exempt
+/// paths"): a rename under both its paths, so one out of a covered folder
+/// still counts by its new path.
 pub fn base_moved_on(
     git: &Git,
     checkout: &Path,
@@ -538,11 +541,13 @@ pub fn base_moved_on(
     since: Option<&str>,
     base: &str,
     reach: &Reach,
+    exempt: &RefreshExempt,
 ) -> Result<bool, String> {
     if reach.is_empty() {
         return Ok(false);
     }
-    let changed = base_changes(git, checkout, pushed, since, base)?;
+    let mut changed = base_changes(git, checkout, pushed, since, base)?;
+    changed.retain(|path| !exempt.covers(path));
     Ok(reach.touches(&changed))
 }
 
@@ -1326,7 +1331,7 @@ mod tests {
         assert!(held.yield_at(minute(2)));
         let due = |claims: Claims, base: &str| {
             let reach = resume_reach(&ticket, Some(&held), &[], &named, claims);
-            base_moved_on(&git, repo, &start, None, base, &reach).unwrap()
+            base_moved_on(&git, repo, &start, None, base, &reach, &none()).unwrap()
         };
         assert!(due(Claims::Remote, &taken), "a file it holds");
         assert!(
@@ -1361,7 +1366,7 @@ mod tests {
             patterns: Vec::new(),
         };
         let moved = |base: &str, paths: &[&str]| {
-            base_moved_on(&git, repo, &pushed, None, base, &reach(paths)).unwrap()
+            base_moved_on(&git, repo, &pushed, None, base, &reach(paths), &none()).unwrap()
         };
         assert!(!moved(&other, &["app/one.rs"]));
         assert!(moved(&shared, &["app/one.rs"]));
@@ -1378,6 +1383,7 @@ mod tests {
                 Some(since),
                 &shared,
                 &reach(&["app/one.rs"]),
+                &none(),
             )
             .unwrap()
         };
@@ -1403,8 +1409,59 @@ mod tests {
         .unwrap();
         let merged = git.run(repo, &["rev-parse", "HEAD"]).unwrap();
         let merged = String::from_utf8(merged).unwrap().trim().to_owned();
-        let contained = base_moved_on(&git, repo, &merged, None, &shared, &reach(&["app/one.rs"]));
+        let contained = base_moved_on(
+            &git,
+            repo,
+            &merged,
+            None,
+            &shared,
+            &reach(&["app/one.rs"]),
+            &none(),
+        );
         assert!(!contained.unwrap());
+    }
+
+    /// No exempt path (OWL-656).
+    fn none() -> RefreshExempt {
+        RefreshExempt::default()
+    }
+
+    /// OWL-656: a base change whose overlap paths `policy.refresh_exempt`
+    /// covers all needs no refresh; one that also changes an overlap path
+    /// it does not cover, or that renames a covered file out of the list,
+    /// still does.
+    #[test]
+    fn a_base_moved_on_exempt_overlap_paths_alone_needs_no_refresh() {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path();
+        let git = crate::project::runner_git();
+        let commit = |files: &[(&str, &str)]| commit_all(&git, repo, files);
+        git.run(repo, &["init", "-q", "-b", "main"]).unwrap();
+        commit(&[("app/one.rs", "one\n"), ("docs/a.md", "a\n")]);
+        git.run(repo, &["checkout", "-q", "-b", "owl-1"]).unwrap();
+        let pushed = commit(&[("app/one.rs", "one, mine\n"), ("docs/a.md", "a, mine\n")]);
+        git.run(repo, &["checkout", "-q", "main"]).unwrap();
+        let prose = commit(&[("docs/a.md", "a, theirs\n")]);
+        let mixed = commit(&[
+            ("docs/a.md", "a, theirs again\n"),
+            ("app/one.rs", "one, theirs\n"),
+        ]);
+        git.run(repo, &["checkout", "-q", "-b", "moved", &prose])
+            .unwrap();
+        git.run(repo, &["mv", "docs/a.md", "app/a.rs"]).unwrap();
+        let renamed = commit(&[]);
+        let reach = Reach {
+            paths: strings(&["docs/a.md", "app/one.rs", "app/a.rs"]),
+            patterns: Vec::new(),
+        };
+        let exempt = RefreshExempt::new(&["docs/**", "**/*.md"]).unwrap();
+        let moved = |base: &str, exempt: &RefreshExempt| {
+            base_moved_on(&git, repo, &pushed, None, base, &reach, exempt).unwrap()
+        };
+        assert!(moved(&prose, &none()), "an empty list exempts nothing");
+        assert!(!moved(&prose, &exempt));
+        assert!(moved(&mixed, &exempt));
+        assert!(moved(&renamed, &exempt), "renamed out of the list");
     }
 
     /// OWL-520: the delivery's paths a base's move touches since the push,

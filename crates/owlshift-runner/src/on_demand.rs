@@ -2654,19 +2654,25 @@ impl OnDemand<'_> {
     /// head does not contain it ([`held::base_moved_on`], OWL-449): what a
     /// refresh rebases onto, as watch reads it. `None` too when git cannot
     /// tell, the next read asking again. None onto the base head its last
-    /// rebase was pushed onto, as watch reads it (OWL-654).
+    /// rebase was pushed onto, as watch reads it (OWL-654). A change on the
+    /// paths the project's `policy.refresh_exempt` at that base covers counts
+    /// as none (OWL-656), as watch reads it; a list that cannot be read
+    /// exempts nothing.
     fn overlap_base(&self, p: &Prepared, delivery: &TicketDelivery) -> Option<String> {
         let pushed = delivery.pushed.as_deref()?;
         if delivery.rebased_onto.as_deref() == Some(p.base.commit.as_str()) {
             return None;
         }
+        let git = &self.executor.git;
+        let exempt = project::refresh_exempt_at(git, &p.checkout, &p.base).unwrap_or_default();
         held::base_moved_on(
-            &self.executor.git,
+            git,
             &p.checkout,
             pushed,
             delivery.base_at_push.as_deref(),
             &p.base.commit,
             &self.overlap_reach(p),
+            &exempt,
         )
         .unwrap_or(false)
         .then(|| p.base.commit.clone())

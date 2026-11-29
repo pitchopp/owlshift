@@ -11,7 +11,9 @@
 //! once the pull request could otherwise merge, as merge on green decides
 //! (`owlshift_core::follow::overlap_refresh`, from [`Watch::merge`]); a
 //! repair reads it again the same way ([`held::base_moved_on`]). While it
-//! is owed and held, it is told ([`Watch::tell_refresh`]).
+//! is owed and held, it is told ([`Watch::tell_refresh`]). A change on the
+//! paths the project's `policy.refresh_exempt` covers, read at that base
+//! head, counts as none (OWL-656).
 
 use std::collections::HashMap;
 use std::io::Write;
@@ -234,6 +236,14 @@ impl Watch<'_> {
                     if !self.holds_commit(&base) {
                         continue;
                     }
+                    // The paths the project exempts from the refresh at that
+                    // base head (OWL-656), a function of the head the verdict
+                    // is kept under; a file that cannot be read decides
+                    // nothing, read again at the next pass.
+                    let at = merge::base_at(&delivery.base_branch, &base);
+                    let Ok(exempt) = project::refresh_exempt_at(git, &checkout, &at) else {
+                        continue;
+                    };
                     let Ok(due) = held::base_moved_on(
                         git,
                         &checkout,
@@ -241,6 +251,7 @@ impl Watch<'_> {
                         delivery.base_at_push.as_deref(),
                         &base,
                         &reach,
+                        &exempt,
                     ) else {
                         continue;
                     };

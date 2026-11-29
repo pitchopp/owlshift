@@ -1293,6 +1293,22 @@ pub fn overlap_at(
         .unwrap_or_default())
 }
 
+/// The `policy.refresh_exempt` of the project file at `base` (OWL-656,
+/// architecture section 5, "Tolerated overlap", "Exempt paths"), read as
+/// [`overlap_at`] reads `policy.overlap`, for the same reason: a ticket's own
+/// branch cannot exempt its paths. Empty when the file or the key is absent;
+/// `Err` when the file cannot be read, so that the caller decides nothing on
+/// a reading it could not make rather than exempting nothing for good.
+pub fn refresh_exempt_at(
+    git: &Git,
+    checkout: &Path,
+    base: &Base,
+) -> Result<owlshift_core::resource::RefreshExempt, String> {
+    Ok(project_file_at(git, checkout, base)?
+        .map(|config| config.policy.refresh_exempt())
+        .unwrap_or_default())
+}
+
 /// The `[forge] publish_gate_status` of the project file at `base` (OWL-665,
 /// architecture section 5, "The gate's status"): read at the base's head as
 /// [`forge_merge_at`] reads the merge switch, so a ticket's own branch cannot

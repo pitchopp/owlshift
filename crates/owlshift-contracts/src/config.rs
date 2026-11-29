@@ -13,7 +13,7 @@ use owlshift_core::agent_env::{check_declared, check_home_folders, check_names, 
 use owlshift_core::decider::ZoneOwners;
 use owlshift_core::gate::{GatePolicy, PassLimit, ResolverPolicy, usd_micros};
 use owlshift_core::reply::DEFAULT_QUIET_WINDOW;
-use owlshift_core::resource::NamedResources;
+use owlshift_core::resource::{NamedResources, RefreshExempt};
 use owlshift_core::vocab::{DelegationLevel, MergeMethod, MergeSwitch, Overlap, SecurityMerge};
 use schemars::JsonSchema;
 use semver::{Version, VersionReq};
@@ -849,6 +849,19 @@ pub struct Policy {
     /// merge` is. A file using it requires an Owlshift that reads it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub security_merge: Option<SecurityMerge>,
+    /// The paths a change of the base branch never refreshes a delivered
+    /// pull request for (OWL-656; architecture section 5, "Tolerated
+    /// overlap", "Exempt paths"): neither an overlap's refresh nor merge on
+    /// green's on a moved base. Patterns from the repository's root, `/`
+    /// between their parts, where `*` stands for one part or any text inside
+    /// one, `**` for any number of parts, such as `docs/**` and `**/*.md`; at
+    /// most 32. A conflict still gets its rebase run, and the combined text
+    /// of two clean edits to such a path merges unchecked. Absent: none. Read
+    /// at the base branch's head, as `overlap` is. A file using it requires
+    /// an Owlshift that reads it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[schemars(extend("maxItems" = 32))]
+    pub refresh_exempt: Vec<String>,
 }
 
 /// `policy.claims` (OWL-586): where a ticket's claim lives.
@@ -1048,6 +1061,13 @@ impl Policy {
     /// The project's `security_merge` (OWL-664), `person` when absent.
     pub fn security_merge(&self) -> SecurityMerge {
         self.security_merge.unwrap_or_default()
+    }
+
+    /// The project's `refresh_exempt` (OWL-656), checked: empty when absent,
+    /// and for a list [`ProjectConfig::parse`] would refuse, possible only in
+    /// a configuration built in code, so that nothing unchecked is exempt.
+    pub fn refresh_exempt(&self) -> RefreshExempt {
+        RefreshExempt::new(&self.refresh_exempt).unwrap_or_default()
     }
 
     /// The project's capacity (OWL-401): the project's `max_in_flight`, or
@@ -1424,6 +1444,9 @@ impl ProjectConfig {
             .check_resolver()
             .and_then(|()| check_usd("ticket_budget_usd", self.policy.ticket_budget_usd))
             .map_err(|reason| ContractError::invalid(PROJECT, reason))?;
+        RefreshExempt::new(&self.policy.refresh_exempt).map_err(|reason| {
+            ContractError::invalid(PROJECT, format!("policy.refresh_exempt: {reason}"))
+        })?;
         if let Some(forge) = &self.forge {
             forge
                 .check_reviewers(self.people.is_some())
@@ -2397,6 +2420,39 @@ mod tests {
         assert!(error.contains("security_merge"), "{error}");
     }
 
+    /// OWL-656: `policy.refresh_exempt`, empty and not written when absent,
+    /// a list read back, a pattern it cannot read or one too many refused
+    /// naming the key and the pattern.
+    #[test]
+    fn the_refresh_exemption_is_a_policy_key_empty_by_default() {
+        let absent = project("", "").unwrap();
+        assert!(absent.policy.refresh_exempt().is_empty());
+        assert!(!absent.render().contains("refresh_exempt"));
+        let set = project("", "refresh_exempt = [\"docs/**\", \"**/*.md\"]").unwrap();
+        assert!(
+            set.policy
+                .refresh_exempt()
+                .covers("docs/EXTERNAL_SERVICES.md")
+        );
+        assert!(!set.policy.refresh_exempt().covers("backend/app.py"));
+        assert_eq!(ProjectConfig::parse(&set.render()).unwrap(), set);
+        for (policy, said) in [
+            ("refresh_exempt = [\"docs/\"]", "\"docs/\" ends with `/`"),
+            ("refresh_exempt = [\"**\"]", "\"**\" names no text"),
+        ] {
+            let error = project("", policy).unwrap_err().to_string();
+            assert!(
+                error.contains("policy.refresh_exempt") && error.contains(said),
+                "{error}"
+            );
+        }
+        let many = vec!["\"docs/**\""; 33].join(", ");
+        let error = project("", &format!("refresh_exempt = [{many}]"))
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("policy.refresh_exempt"), "{error}");
+    }
+
     #[test]
     fn the_quiet_window_is_a_policy_key_with_a_default_and_a_range() {
         let absent = project("", "").unwrap();
@@ -2421,6 +2477,7 @@ mod tests {
             base_repair: None,
             claims: None,
             security_merge: None,
+            refresh_exempt: Vec::new(),
         };
         assert_eq!(built.quiet_window(), Duration::from_secs(60));
         // `claims` (OWL-586): local when absent, remote when set.

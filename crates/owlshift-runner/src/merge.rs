@@ -22,6 +22,7 @@ use owlshift_core::follow::{
     MergeBlocker, MergeQuestion, SecurityRule, Settled, asks_ci_to_skip, held_question,
     security_lifted,
 };
+use owlshift_core::resource::RefreshExempt;
 use owlshift_core::state::Status;
 use owlshift_core::vocab::{AnswerClass, MergeSwitch, SecurityMerge, Stage, Variant};
 
@@ -84,7 +85,7 @@ pub(crate) fn questions(questions: &TicketQuestions) -> Vec<MergeQuestion> {
 }
 
 /// The base `commit` of `branch` as [`project::forge_merge_at`] reads it.
-fn base_at(branch: &str, commit: &str) -> Base {
+pub(crate) fn base_at(branch: &str, commit: &str) -> Base {
     Base {
         remote_ref: format!("origin/{branch}"),
         branch: branch.to_owned(),
@@ -274,7 +275,12 @@ pub(crate) fn merged_event(
 pub(crate) enum MovedBase {
     /// The move touches none of the delivery's paths.
     Disjoint,
-    /// The delivery's paths the move touches.
+    /// The delivery's paths the move touches, every one of them covered by
+    /// the project's `policy.refresh_exempt` (OWL-656): the merge goes on as
+    /// for a move apart from the delivery.
+    Exempt(Vec<String>),
+    /// The delivery's paths the move touches that `policy.refresh_exempt`
+    /// does not cover.
     Shared(Vec<String>),
     /// Git could not tell, and why.
     Unread(String),
@@ -283,36 +289,69 @@ pub(crate) enum MovedBase {
     Refused,
 }
 
-/// How many shared paths a `base_moved` event names.
+/// How many shared or exempt paths a `base_moved` event names.
 const SHARED_TOLD: usize = 20;
+
+/// The first three of `paths`, then how many more, for a line.
+fn first_paths(paths: &[String]) -> String {
+    let named: Vec<&str> = paths.iter().take(3).map(String::as_str).collect();
+    match paths.len().saturating_sub(named.len()) {
+        0 => named.join(", "),
+        n => format!("{} and {n} more", named.join(", ")),
+    }
+}
 
 impl MovedBase {
     /// The read of `base_head`'s move since `base_at_push` for the delivery
-    /// `pushed`, in the dedicated `checkout` ([`held::shared_with_base`]).
+    /// `pushed`, in the dedicated `checkout` ([`held::shared_with_base`]),
+    /// with the project's `policy.refresh_exempt` at `base_head` (OWL-656;
+    /// [`project::refresh_exempt_at`]): a list that cannot be read is a
+    /// reading git could not make.
     pub(crate) fn read(
         git: &Git,
         checkout: &Path,
         pushed: &str,
         base_at_push: &str,
-        base_head: &str,
+        base: (&str, &str),
     ) -> Self {
+        let (branch, base_head) = base;
+        let exempt = match project::refresh_exempt_at(git, checkout, &base_at(branch, base_head)) {
+            Ok(exempt) => exempt,
+            Err(why) => return Self::Unread(format!("reading policy.refresh_exempt: {why}")),
+        };
         match held::shared_with_base(git, checkout, pushed, Some(base_at_push), base_head) {
-            Ok(shared) if shared.is_empty() => Self::Disjoint,
-            Ok(shared) => Self::Shared(shared),
+            Ok(shared) => Self::of(shared, &exempt),
             Err(why) => Self::Unread(why),
+        }
+    }
+
+    /// What a move touching the delivery's paths `shared` is under the
+    /// project's `exempt` paths (OWL-656): none, those it all covers, or
+    /// those it does not cover.
+    pub(crate) fn of(shared: Vec<String>, exempt: &RefreshExempt) -> Self {
+        if shared.is_empty() {
+            return Self::Disjoint;
+        }
+        let (covered, kept): (Vec<String>, Vec<String>) =
+            shared.into_iter().partition(|path| exempt.covers(path));
+        if kept.is_empty() {
+            Self::Exempt(covered)
+        } else {
+            Self::Shared(kept)
         }
     }
 
     /// Whether the merge goes on without a refresh rebase:
     /// `owlshift_core::follow::MergeFacts::disjoint`.
     pub(crate) fn disjoint(&self) -> bool {
-        matches!(self, Self::Disjoint)
+        matches!(self, Self::Disjoint | Self::Exempt(_))
     }
 
     /// Its name in events.
     pub(crate) fn reason(&self) -> &'static str {
         match self {
             Self::Disjoint => "disjoint",
+            Self::Exempt(_) => "exempt",
             Self::Shared(_) => "shared",
             Self::Unread(_) => "unread",
             Self::Refused => "refused",
@@ -334,6 +373,10 @@ impl MovedBase {
             ("refresh", json!(!self.disjoint())),
         ]);
         match self {
+            Self::Exempt(paths) => {
+                let told: Vec<&String> = paths.iter().take(SHARED_TOLD).collect();
+                event.insert("exempt".to_owned(), json!(told));
+            }
             Self::Shared(paths) => {
                 let told: Vec<&String> = paths.iter().take(SHARED_TOLD).collect();
                 event.insert("shared".to_owned(), json!(told));
@@ -350,20 +393,18 @@ impl MovedBase {
     pub(crate) fn words(&self, number: u64) -> String {
         let moved = format!("pull request #{number}'s base moved since the push");
         let refresh = "a refresh rebase comes first";
+        let merges = "no refresh rebase, it merges once read green twice";
         match self {
-            Self::Disjoint => format!(
-                "{moved}, on paths it does not change: no refresh rebase, it merges once read \
-                 green twice"
+            Self::Disjoint => format!("{moved}, on paths it does not change: {merges}"),
+            Self::Exempt(paths) => format!(
+                "{moved}, on paths it changes too that the project exempts from the refresh \
+                 ({}): {merges}",
+                first_paths(paths)
             ),
             Self::Shared(paths) => {
-                let named: Vec<&str> = paths.iter().take(3).map(String::as_str).collect();
-                let more = match paths.len().saturating_sub(named.len()) {
-                    0 => String::new(),
-                    n => format!(" and {n} more"),
-                };
                 format!(
-                    "{moved}, on paths it changes too ({}{more}): {refresh}",
-                    named.join(", ")
+                    "{moved}, on paths it changes too ({}): {refresh}",
+                    first_paths(paths)
                 )
             }
             Self::Unread(why) => format!(
@@ -1215,6 +1256,53 @@ mod tests {
             .words(7),
             "pull request #7's base moved since the push, on paths it changes too (a, b, c and 1 \
              more): a refresh rebase comes first"
+        );
+    }
+
+    /// OWL-656: a move whose shared paths the project's list covers all is
+    /// `exempt`, merging as a disjoint move does, told with those paths; a
+    /// mixed move keeps its refresh, naming only the paths not covered; an
+    /// empty list exempts nothing.
+    #[test]
+    fn a_move_on_exempt_paths_alone_merges_without_a_refresh() {
+        let exempt = RefreshExempt::new(&["docs/**", "**/*.md"]).unwrap();
+        let paths = |items: &[&str]| -> Vec<String> {
+            items.iter().map(|item| (*item).to_owned()).collect()
+        };
+        assert_eq!(MovedBase::of(Vec::new(), &exempt), MovedBase::Disjoint);
+        let prose = MovedBase::of(paths(&["docs/EXTERNAL_SERVICES.md", "README.md"]), &exempt);
+        assert_eq!(
+            prose,
+            MovedBase::Exempt(paths(&["docs/EXTERNAL_SERVICES.md", "README.md"]))
+        );
+        assert!(prose.disjoint());
+        let event = prose.data(7, "h", "a", "b");
+        assert_eq!(
+            (&event["reason"], &event["refresh"], &event["exempt"]),
+            (
+                &json!("exempt"),
+                &json!(false),
+                &json!(["docs/EXTERNAL_SERVICES.md", "README.md"])
+            )
+        );
+        assert_eq!(
+            prose.words(7),
+            "pull request #7's base moved since the push, on paths it changes too that the \
+             project exempts from the refresh (docs/EXTERNAL_SERVICES.md, README.md): no refresh \
+             rebase, it merges once read green twice"
+        );
+        let mixed = MovedBase::of(
+            paths(&["docs/a.md", ".github/workflows/deploy.yml"]),
+            &exempt,
+        );
+        assert_eq!(
+            mixed,
+            MovedBase::Shared(paths(&[".github/workflows/deploy.yml"]))
+        );
+        assert!(!mixed.disjoint());
+        assert_eq!(
+            MovedBase::of(paths(&["docs/a.md"]), &RefreshExempt::default()),
+            MovedBase::Shared(paths(&["docs/a.md"]))
         );
     }
 
