@@ -2,6 +2,31 @@
 
 What changes in each release of Owlshift, newest first. Versions follow [Semantic Versioning](https://semver.org/). A release's notes on GitHub are its section below, and the release workflow refuses a tag whose version has none.
 
+## 0.3.2
+
+An overlapping pull request is refreshed once instead of at each sibling merge, a project can exempt paths such as its Markdown from the refresh, a new worktree can start from a warm build, and Owlshift speaks in the first person.
+
+### Upgrading
+
+Two changes show after the upgrade:
+
+- Under `policy.overlap = "rebase"`, a sibling merge on a shared path no longer refreshes the pull request at once. The refresh is recorded as owed and runs once, onto the newest base, when the pull request could otherwise merge: its checks green, no question, correction or person's step pending. `owlshift why` and watch's log say a refresh is owed, onto which base head, and what it waits for (OWL-654).
+- The terminal, the desktop notifications and the ticket comments speak in the first person where Owlshift acts ("I will not merge it", "I filed …"), and `doctor`'s report opens with the `{o,o}` owl. The JSON output and the events are unchanged (OWL-163, OWL-680, OWL-164).
+
+### Opt-in settings
+
+- `policy.refresh_exempt` lists path patterns, such as `docs/**` and `**/*.md`. A base change on those paths alone triggers neither an overlap's refresh nor merge on green's refresh on a moved base; a conflict on them still gets its rebase run. Empty by default (OWL-656).
+- `stack.warm`, such as `["target"]`, which `owlshift init` now writes for a `Cargo.toml`, gives each new worktree a copy of its build folders from the last worktree whose gate passed, copy-on-write where the file system can clone. On this repository a seeded build used 62 % of a cold build's CPU. `doctor` shows the slot's size (OWL-678).
+
+### Messages
+
+- A held review loop's `Held:` stop and `owlshift why` say where a person rebases its open pull request: in a clone of their own, pushed to the pull request, never in Owlshift's checkout, which a commit would quarantine (OWL-670).
+
+### Fixes
+
+- A run's process tree is withdrawn as soon as it is stopped, so a later stop can no longer signal a process group that is no longer Owlshift's (OWL-681, OWL-676).
+- A watch end is recorded before its restart delay starts, so the delay is measured from the right time (OWL-679).
+
 ## 0.3.1
 
 The gate gets an hour on a shared host, a base check no longer holds the project's other steps, a clean refresh merges with no agent run, and two opt-in settings let a project trust Owlshift's gate.
