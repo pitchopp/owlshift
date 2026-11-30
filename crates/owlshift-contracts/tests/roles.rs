@@ -12,7 +12,9 @@ use owlshift_contracts::format::{RESULT_FORMAT, strip_role_front_matter};
 use owlshift_contracts::result::{
     AnswerClass, MAX_QUESTION_BYTES, MAX_QUESTIONS, MAX_QUESTIONS_BYTES, Resolution, RunResult,
 };
-use owlshift_contracts::review::{MAX_FINDING_BYTES, MAX_FINDINGS, MAX_PLAN_BYTES, RulingOutcome};
+use owlshift_contracts::review::{
+    Fork, MAX_FINDING_BYTES, MAX_FINDINGS, MAX_PLAN_BYTES, RulingOutcome, Stake,
+};
 use owlshift_contracts::schema;
 use owlshift_core::floor::FloorCategory;
 use owlshift_core::gate::{GatePolicy, Route};
@@ -112,6 +114,14 @@ const QUALITY_PIPELINE: &[&str] = &[
     "out_of_scope",
     "forks",
     "choice",
+    // A fork's stake (OWL-689); `security`, a floor category too, the build
+    // prompt names already.
+    "stakes",
+    "data",
+    "dependency",
+    "budget",
+    "visible",
+    "reversal",
     "approval",
     "approved",
     "changed",
@@ -1213,6 +1223,7 @@ fn design_prompt_matches_the_contracts() {
             "out_of_scope",
             "forks",
             "choice",
+            "stakes",
             "options",
             "approval",
             "approved",
@@ -1281,8 +1292,33 @@ fn design_prompt_matches_the_contracts() {
     for mode in ["fix", "answer"] {
         assert!(names(&text, mode), "roles/design.md does not name {mode}");
     }
+    // OWL-689: a fork names its stake, and the prompt says what one is; the
+    // example's choice carries none, so it is an alternative.
     let plan = result.plan.expect("the example gives a plan");
-    assert!(!plan.forks.is_empty(), "the example names a fork");
+    assert!(plan.forks.is_empty(), "the example's choice has no stake");
+    assert!(!plan.alternatives.is_empty(), "the example sets one aside");
+    for stake in Stake::ALL {
+        assert!(
+            text.contains(&format!("- `{}`: ", stake.as_str())),
+            "roles/design.md does not define the stake {}",
+            stake.as_str()
+        );
+    }
+    for rule in [
+        "A stake never turns a question into a fork",
+        "A choice with no stake is no fork either",
+        "give each its stake",
+    ] {
+        assert!(text.contains(rule), "roles/design.md no longer says {rule:?}");
+    }
+    let shown = text
+        .split("such as `{")
+        .nth(1)
+        .and_then(|rest| rest.split("}`").next())
+        .expect("roles/design.md shows a fork");
+    let fork: Fork = serde_json::from_str(&format!("{{{shown}}}"))
+        .unwrap_or_else(|e| panic!("the fork roles/design.md shows: {e}"));
+    assert!(fork.stakes.is_some(), "the fork shown names its stake");
 }
 
 #[test]
@@ -1314,6 +1350,24 @@ fn design_review_prompt_matches_the_contracts() {
     );
     review_prompt_names_bounds_and_mandates("design_review.md", &text);
     assert!(!result.findings.is_empty(), "the example gives findings");
+    // OWL-689: the critic checks that the forks are the decider's choices.
+    for stake in Stake::ALL {
+        assert!(
+            text.contains(&format!("`{}`, ", stake.as_str())),
+            "roles/design_review.md does not name the stake {}",
+            stake.as_str()
+        );
+    }
+    for rule in [
+        "An approach in `alternatives` that carries such a stake keeps a choice from the \
+         decider: a `major` finding",
+        "A fork whose options do not differ on the stake it names: a `minor` finding",
+    ] {
+        assert!(
+            text.contains(rule),
+            "roles/design_review.md no longer says {rule:?}"
+        );
+    }
 }
 
 #[test]

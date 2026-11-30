@@ -11,7 +11,7 @@ use owlshift_contracts::config::{FindingsConfirmation, PersonalConfig, ProjectCo
 use owlshift_contracts::drain::TicketProposals;
 use owlshift_contracts::refs::{PushKind, TicketDelivery, TicketQuestions};
 use owlshift_contracts::result::RunResult;
-use owlshift_contracts::review::TicketReview;
+use owlshift_contracts::review::{Stake, TicketReview};
 use owlshift_core::vocab::{MergeMethod, MergeSwitch};
 use serde_json::{Value, json};
 
@@ -654,7 +654,7 @@ fn brief_quality_pipeline_fields_go_to_their_roles_only() {
         ),
         (
             "a newer brief",
-            with(brief("build"), "format", 35.into()),
+            with(brief("build"), "format", 36.into()),
             "upgrade Owlshift",
         ),
     ] {
@@ -1319,6 +1319,69 @@ fn a_build_owes_only_the_agent_s_steps_after_a_person_s_step() {
     ];
     for (brief, result, reason) in cases {
         let refused = against(brief, &result).unwrap_err();
+        assert!(refused.contains(reason), "{reason}: {refused}");
+    }
+}
+
+/// A fork's stake (OWL-689): a design run's plan, first or revised at an
+/// approval round, is refused with a fork that names none or a word that is
+/// no stake; a brief still carries a plan kept before, its forks stakeless.
+#[test]
+fn a_design_run_s_fork_names_its_stake_and_a_kept_plan_need_not() {
+    let fork = |stakes: Option<&str>| {
+        let mut fork = json!({ "choice": "X", "options": ["X", "Y"], "reason": "r" });
+        if let Some(stakes) = stakes {
+            fork["stakes"] = stakes.into();
+        }
+        fork
+    };
+    let planned = |stakes: Option<&str>| {
+        let mut plan = plan();
+        plan["forks"] = json!([fork(Some("data")), fork(stakes)]);
+        let mut result = base_result("done");
+        result["plan"] = plan;
+        result
+    };
+    let mut kept = plan();
+    kept["forks"] = json!([fork(None)]);
+    let mut approval_brief = brief("design");
+    approval_brief["plan"] = json!({ "base": "a".repeat(40), "plan": kept });
+    approval_brief["approval"] = true.into();
+    let mut review_brief = brief("design_review");
+    review_brief["plan"] = approval_brief["plan"].clone();
+    Brief::parse(&review_brief.to_string()).unwrap();
+
+    for stakes in Stake::ALL {
+        assert_eq!(
+            against(&brief("design"), &planned(Some(stakes.as_str()))),
+            Ok(())
+        );
+    }
+    let changed = |stakes: Option<&str>| {
+        let mut result = planned(stakes);
+        result["approval"] = "changed".into();
+        result
+    };
+    assert_eq!(against(&approval_brief, &changed(Some("reversal"))), Ok(()));
+    let cases = [
+        (
+            brief("design"),
+            planned(None),
+            "fork 2 of the plan names no stakes",
+        ),
+        (
+            approval_brief,
+            changed(None),
+            "fork 2 of the plan names no stakes",
+        ),
+        (
+            brief("design"),
+            planned(Some("cost")),
+            "unknown variant `cost`",
+        ),
+    ];
+    for (brief, result, reason) in cases {
+        let refused = against(&brief, &result).unwrap_err();
         assert!(refused.contains(reason), "{reason}: {refused}");
     }
 }

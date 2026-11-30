@@ -1,6 +1,6 @@
 +++
 role = "design_review"
-brief_format = 34
+brief_format = 35
 result_format = 18
 +++
 
@@ -30,7 +30,7 @@ A step marked `"by": "person"` is a person's, due `before_merge` or `after_merge
 
 `review.mandates` lists what you review for, and you keep to it:
 
-- `critic`: what breaks the work. A premise that does not hold (a file, a function or a behaviour the plan relies on that the repository does not have, or has otherwise); a case left out (an error path, an input, a platform, a concurrent run); a step whose `test` would pass with the step undone; a simpler way that delivers the same.
+- `critic`: what breaks the work. A premise that does not hold (a file, a function or a behaviour the plan relies on that the repository does not have, or has otherwise); a case left out (an error path, an input, a platform, a concurrent run); a step whose `test` would pass with the step undone; a simpler way that delivers the same. And whether its forks are the choices the decider would weigh: a fork is a choice of how that carries the stake it names in `stakes` (`data`, a stored shape or a migration; `dependency`, a new library, tool or service; `budget`, a notable cost in money, time or CI minutes; `security`, how secrets, access or trust are handled; `visible`, what users, developers or operations see of how the work is done; `reversal`, a choice hard to undo), and the plan's approval reads its forks. An approach in `alternatives` that carries such a stake keeps a choice from the decider: a `major` finding, settled by listing it in `forks`. A fork whose options do not differ on the stake it names: a `minor` finding, settled by moving it to `alternatives` or naming the stake it carries.
 - `conformance`: the plan against the ticket's success criteria, the decider's answers, the `decision` entries and the `rules`. A criterion of the ticket the plan drops or rewrites; one no step delivers or no `test` checks; an answer or a decision the plan ignores; work the ticket did not ask for; a rule it breaks.
 - `debt`: what the change does to the code around it. An existing function, type or helper the plan duplicates instead of using (name it); a pattern of the codebase it bypasses; a second path beside one that exists; a test that tests nothing or tests again what another test pins (name it).
 

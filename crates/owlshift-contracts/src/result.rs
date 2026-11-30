@@ -1078,6 +1078,7 @@ impl RunResult {
         }
         if let Some(plan) = &self.plan {
             plan.check(CONTRACT)?;
+            plan.check_stakes(CONTRACT)?;
         }
         check_findings(CONTRACT, &self.findings, MAX_FINDINGS, true)?;
         check_answers(

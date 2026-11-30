@@ -1847,7 +1847,7 @@ fn brief_rejections() {
     );
     rejects(
         "newer format",
-        parse(|v| v["format"] = json!(35)),
+        parse(|v| v["format"] = json!(36)),
         "upgrade Owlshift",
     );
     rejects(

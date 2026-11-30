@@ -52,8 +52,9 @@ use crate::Role;
 /// Build's `person_steps`, a person's results its run at Watch follows
 /// (OWL-619); format 33 the resolver's `unblock`, a run that stopped
 /// `blocked` (OWL-620); format 34 gives `result_refusal` to the rebase role
-/// too, its retry starting from the refused run's rebased commit (OWL-669).
-pub const BRIEF_FORMAT: u32 = 34;
+/// too, its retry starting from the refused run's rebased commit (OWL-669);
+/// format 35 a plan fork's `stakes` (OWL-689).
+pub const BRIEF_FORMAT: u32 = 35;
 /// The format version of `result.json`. Format 4 added the resolver's
 /// `resolutions` (OWL-138); format 5 the resolver's own `category` on each
 /// decision (OWL-144); format 6 refuses `decisions` from the build role
@@ -72,7 +73,10 @@ pub const BRIEF_FORMAT: u32 = 34;
 /// verdict (OWL-585); format 16 a plan step's `by` and `when`, and the build
 /// role's `owed` (OWL-619); format 17 intake's `person_only`, the ticket's
 /// words that say a person does all of it (OWL-619); format 18 the
-/// resolver's `unblock` verdict on a run that stopped `blocked` (OWL-620).
+/// resolver's `unblock` verdict on a run that stopped `blocked` (OWL-620),
+/// and a plan fork's required `stakes` without a bump, as a design run
+/// writes against the prompt built into the same binary and no older reader
+/// meets it (OWL-689).
 pub const RESULT_FORMAT: u32 = 18;
 /// The format version of an event. Format 2 added the `warning` kind (OWL-134);
 /// the log is append-only, so [`Event::parse`](crate::event::Event::parse)
@@ -147,9 +151,10 @@ pub const PROPOSALS_FORMAT: u32 = 2;
 /// OWL-300). Format 2 adds a step's `by` and `when` and the Build's `owed`
 /// (OWL-619); format 3 the `checks` of a person's steps asked at Watch
 /// (OWL-619); format 4 the steps the resolver `handed` to a person
-/// (OWL-620); format 1 is still read, every step the agent's, format 2 with
-/// no check, and format 3 with no step handed.
-pub const PLAN_FORMAT: u32 = 4;
+/// (OWL-620); format 5 a fork's `stakes` (OWL-689); format 1 is still read,
+/// every step the agent's, format 2 with no check, format 3 with no step
+/// handed, and formats 1 to 4 with no fork's stake.
+pub const PLAN_FORMAT: u32 = 5;
 /// The format version of a ticket's review record (`review.json` on a ticket
 /// ref, OWL-300). Format 2 adds the colleagues' reviews `relayed` to the
 /// decider (OWL-585); format 3 the kept Build's `gate_elapsed_s`, what the

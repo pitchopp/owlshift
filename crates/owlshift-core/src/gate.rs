@@ -504,21 +504,25 @@ impl GatePolicy {
         }
     }
 
-    /// Whether the plan-approval question is the decider's alone, without a
-    /// resolver run (OWL-342): under `pipeline.plan_approval = "always"`,
-    /// which the risky variant forces, the setting names a human. Under
-    /// `on-fork` the question reaches the resolver first, as any other.
+    /// Whether the plan-approval question, once asked, is the decider's
+    /// alone, without a resolver run (OWL-342): under
+    /// `pipeline.plan_approval = "always"` the setting names a human, and on
+    /// the risky variant the variant does (OWL-689). Under `on-fork` the
+    /// question reaches the resolver first, as any other. Whether it is
+    /// asked at all is [`GatePolicy::plan_approval_required`]'s.
     pub fn approval_is_human(&self, pipeline: Pipeline) -> bool {
         pipeline.variant() == Variant::Risky || self.plan_approval == PlanApproval::Always
     }
 
     /// Whether a human approves the plan before Build. The risky variant
-    /// always requires it; the trivial variant has no plan to approve; the
-    /// standard variant follows the project's mode, where `on-fork` requires
-    /// it only when the design has a real fork.
+    /// requires it when the plan names a fork, whatever the project's mode
+    /// (OWL-689, architecture section 5, "Plan approval"); the trivial
+    /// variant has no plan to approve; the standard variant follows the
+    /// project's mode, where `on-fork` requires it only when the plan names
+    /// a fork.
     pub fn plan_approval_required(&self, pipeline: Pipeline, design_has_fork: bool) -> bool {
         match pipeline.variant() {
-            Variant::Risky => true,
+            Variant::Risky => design_has_fork,
             Variant::Trivial => false,
             Variant::Standard => match self.plan_approval {
                 PlanApproval::Always => true,
@@ -1035,7 +1039,12 @@ mod tests {
         for mode in MODES {
             let policy = GatePolicy::new(Vec::<String>::new(), mode);
             for fork in [false, true] {
-                assert!(policy.plan_approval_required(Pipeline::new(Variant::Risky), fork));
+                // OWL-689: a risky plan is approved when it names a fork.
+                assert_eq!(
+                    policy.plan_approval_required(Pipeline::new(Variant::Risky), fork),
+                    fork,
+                    "{mode:?}, fork {fork}"
+                );
                 assert!(!policy.plan_approval_required(Pipeline::new(Variant::Trivial), fork));
             }
         }
@@ -1075,7 +1084,7 @@ mod tests {
                 ("", Some(""), false),
             ];
             for (current, kept, approved) in cases {
-                let gate = policy.plan_gate(risky, false, current, kept);
+                let gate = policy.plan_gate(risky, true, current, kept);
                 assert!(gate.required(), "{mode:?}");
                 assert_eq!(gate.approved(), approved, "{mode:?} {kept:?}");
                 assert_eq!(gate.is_open(), approved, "{mode:?} {kept:?}");

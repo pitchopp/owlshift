@@ -1,6 +1,6 @@
 +++
 role = "intake"
-brief_format = 34
+brief_format = 35
 result_format = 18
 +++
 
@@ -20,7 +20,7 @@ You may read the repository in this worktree, at the base commit; you change no 
 
 ## What you record
 
-- `variant`, how much ceremony the ticket needs: `trivial` for a small change with one obvious way to make it (it skips design and its review, and gets one reviewer); `standard` for the usual ticket; `risky` for one touching security, data, money, a migration, an irreversible or external action, or wide parts of the code (more reviewers, and a person approves the plan).
+- `variant`, how much ceremony the ticket needs: `trivial` for a small change with one obvious way to make it (it skips design and its review, and gets one reviewer); `standard` for the usual ticket; `risky` for one touching security, data, money, a migration, an irreversible or external action, or wide parts of the code (more reviewers, and a person approves a plan that names a fork).
 - `routing`, how its runs should work: `harness` `claude`; `tier` `fast` for mechanical work, `standard` for most, `deep` for subtle reasoning across the code; `effort` one of `low`, `medium`, `high`, `xhigh` and `max`, as hard as the work needs to be thought through.
 - `dependencies`, the tickets that must land before this one can be built, each with its `ticket` identifier and its `quote`: the words of the ticket's title, description or thread that name it, copied exactly, on one line, at most 512 bytes, the identifier among them. Only tickets the text names by their identifier, as the tracker writes it (`OWL-12`), and only as a prerequisite of this one: a ticket mentioned as related, as a follow-up, or as blocked by this one is not a dependency. At most 64. The tickets of `relations.blocked_by` are recorded by the runner itself, shown as already related: do not list them unless the text names them by their identifier. A ticket under `relations.blocks` or `relations.related` is never a dependency because of that link. A prerequisite the text names in words without an identifier ("after the billing rework") is settled when a `blocked_by` ticket's title covers it: record nothing for it. Otherwise it is a question, never a guess: ask which ticket it is. A dependency whose identifier the text does not hold is refused, a failed run.
 - `zones`, the folders the ticket will change, each a path from the repository's root such as `backend/billing`, at the coarsest level you can honestly name from the ticket and the code: a folder you cannot narrow yet is named by its parent, never guessed narrow, since another ticket is held back only by what this one names. A folder that does not exist yet is named as it will be. No `*` (a zone is a folder, not a pattern), no `..`, no leading `/`; at most 64. Name no zone only when the change can reach anywhere: the ticket then holds the whole repository, and every other ticket waits for it. The ticket's `zone:` labels add to your zones; you need not repeat them.
