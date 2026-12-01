@@ -280,7 +280,7 @@ Caches of Owlshift's own that the setup, the agent and the gate write, so an ins
 
 #### `stack.warm`
 
-Folders your build writes, such as cargo's `target`, that a new worktree starts with: copied, copy-on-write where the file system can, from the last worktree whose gate passed, then aged so that only what was built from the dependencies stays built. Each must be a folder git ignores, at most 8. Default: none.
+Folders your build writes, such as cargo's `target`, that a new worktree starts with: copied, copy-on-write where the file system can, from the last worktree whose gate passed, then aged so that only what was built from the dependencies stays built. Each must be a folder git ignores, at most 8. The base check and `owlshift gate` also keep these folders between their checks, in a `kept` folder each, which `owlshift doctor` shows with its size; deleting it empties it. Default: none.
 
 ```toml
 # warm = ["target"]
