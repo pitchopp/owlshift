@@ -567,9 +567,10 @@ fn the_vendored_musl_notice_names_its_version_and_holds_the_licence() {
 }
 
 /// `formula.yml` (OWL-549), which only a published release runs: it commits
-/// the formula on main with no review, so its guards are pinned here. The
-/// release is verified with a read-only token; the job that writes is the
-/// only one with `contents: write`, holds no secret and runs the commit
+/// the formula on main with no review, so its guards are pinned here. Every
+/// job's token is read-only. The release is verified in a job with no
+/// secret; the job that writes is the only one of the environment `formula`
+/// and the only one holding its deploy key (OWL-21), and runs the commit
 /// script, which never force-pushes.
 #[test]
 fn the_formula_workflow_keeps_its_guards() {
@@ -583,7 +584,11 @@ fn the_formula_workflow_keeps_its_guards() {
         "sh scripts/release/formula-verify.sh \"$VERSION\" \"$RUNNER_TEMP/release\"",
         "needs: formula",
         "printf '%s\\n' \"$FORMULA\" > \"$RUNNER_TEMP/owlshift.rb\"",
-        "sh scripts/release/formula-commit.sh \"$VERSION\" \"$RUNNER_TEMP/owlshift.rb\" \"$GITHUB_REPOSITORY\"",
+        "sh scripts/release/formula-commit.sh \"$VERSION\" \"$RUNNER_TEMP/owlshift.rb\" \"git@github.com:$GITHUB_REPOSITORY.git\"",
+        "FORMULA_DEPLOY_KEY: ${{ secrets.FORMULA_DEPLOY_KEY }}",
+        "printf '%s\\n' \"$FORMULA_DEPLOY_KEY\" | ssh-add -",
+        "unset FORMULA_DEPLOY_KEY",
+        "export GIT_SSH_COMMAND=\"ssh -F /dev/null -o BatchMode=yes -o ConnectTimeout=30 -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$RUNNER_TEMP/known_hosts\"",
     ] {
         assert!(lines.contains(&guard), "formula.yml lost `{guard}`");
     }
@@ -596,24 +601,46 @@ fn the_formula_workflow_keeps_its_guards() {
             .map(|(name, _)| name.as_str())
             .collect()
     };
-    assert_eq!(holding("contents: write"), ["commit"]);
+    assert!(holding("contents: write").is_empty());
     assert_eq!(holding("formula-verify.sh"), ["formula"]);
     assert_eq!(holding("formula-commit.sh"), ["commit"]);
-    let code: Vec<&str> = lines
-        .iter()
-        .copied()
-        .filter(|line| !line.starts_with('#'))
-        .collect();
-    for banned in ["secrets.", "git push", "--force", "pull_request"] {
+    assert_eq!(holding("environment: formula"), ["commit"]);
+    assert_eq!(holding("secrets."), ["commit"]);
+    assert_eq!(
+        workflow.matches("secrets.").count(),
+        workflow.matches("secrets.FORMULA_DEPLOY_KEY").count()
+    );
+    let code = |text: &str| -> Vec<String> {
+        text.lines()
+            .map(str::trim)
+            .filter(|line| !line.starts_with('#'))
+            .map(str::to_owned)
+            .collect()
+    };
+    for banned in ["git push", "--force", "pull_request"] {
         assert!(
-            !code.iter().any(|line| line.contains(banned)),
+            !code(&workflow).iter().any(|line| line.contains(banned)),
             "formula.yml uses `{banned}`"
         );
     }
-    let commit = read("scripts/release/formula-commit.sh");
+    // The script runs git alone: the key and the host keys are the
+    // workflow's, and its one push names a single ref with no `+`.
+    let commit = code(&read("scripts/release/formula-commit.sh").replace("\r\n", "\n"));
+    for banned in ["--force", "gh ", "ssh", "--mirror", "--all"] {
+        assert!(
+            !commit.iter().any(|line| line.contains(banned)),
+            "formula-commit.sh uses `{banned}`"
+        );
+    }
+    let pushes: Vec<&String> = commit
+        .iter()
+        .filter(|line| line.contains(" push "))
+        .collect();
+    assert_eq!(pushes.len(), 1, "{pushes:?}");
     assert!(
-        !commit.contains("git "),
-        "the commit goes through the API alone"
+        pushes[0].ends_with("\"$commit:refs/heads/main\" > \"$work/output\" 2>&1; then"),
+        "{}",
+        pushes[0]
     );
 }
 
@@ -729,133 +756,187 @@ fn the_formula_is_rendered_only_from_a_release_that_verifies() {
     }
 }
 
-/// `formula-commit.sh` with a stand-in `gh` holding main's formula: one
-/// commit through the contents API on main, by the Actions bot and signed
-/// off by it, guarded by the blob it read; nothing when main already has
-/// this formula or a newer one; one more try when main's formula changed in
-/// between, and none for any other refusal.
+/// `formula-commit.sh` against a bare repository standing for GitHub (OWL-21):
+/// one commit on main that changes `Formula/owlshift.rb` alone, by the
+/// Actions bot and signed off by it, pushed with no force; nothing when main
+/// already has this formula or a newer one; one more try when main moved
+/// before the push, and none for a refusal of the remote's.
 #[cfg(unix)]
 #[test]
 fn the_formula_is_committed_on_main_once_and_never_backwards() {
     let script = root().join("scripts/release/formula-commit.sh");
     let dir = tempfile::tempdir().unwrap();
+    let real_git = std::process::Command::new("sh")
+        .args(["-c", "command -v git"])
+        .output()
+        .unwrap();
+    let real_git = text(&real_git.stdout).trim().to_owned();
+    let remote = dir.path().join("remote.git");
+    let home = dir.path().to_str().unwrap();
+    // No configuration of the machine's: no hooks path, signing or branch.
+    let isolated = [
+        ("HOME", home),
+        ("GIT_CONFIG_GLOBAL", "/dev/null"),
+        ("GIT_CONFIG_NOSYSTEM", "1"),
+        ("GIT_AUTHOR_NAME", "Someone"),
+        ("GIT_AUTHOR_EMAIL", "someone@example.com"),
+        ("GIT_COMMITTER_NAME", "Someone"),
+        ("GIT_COMMITTER_EMAIL", "someone@example.com"),
+    ];
+    let git = |args: &[&str], input: Option<&str>| -> String {
+        use std::io::Write as _;
+        use std::process::Stdio;
+
+        let mut child = std::process::Command::new(&real_git)
+            .arg("-C")
+            .arg(&remote)
+            .args(args)
+            .envs(isolated.iter().copied())
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut stdin = child.stdin.take().unwrap();
+        stdin.write_all(input.unwrap_or("").as_bytes()).unwrap();
+        drop(stdin);
+        let output = child.wait_with_output().unwrap();
+        assert!(output.status.success(), "{}", text(&output.stderr));
+        text(&output.stdout).trim().to_owned()
+    };
+    let read = |args: &[&str]| git(args, None);
+    fs::create_dir(&remote).unwrap();
+    read(&["init", "-q", "--bare", "-b", "main"]);
+    // A main of two commits, so that the script's shallow fetch has a
+    // boundary.
+    let mut head = String::new();
+    for readme in ["one", "two"] {
+        let blob = git(&["hash-object", "-w", "--stdin"], Some(readme));
+        let tree = git(
+            &["mktree"],
+            Some(&format!("100644 blob {blob}\tREADME.md\n")),
+        );
+        let mut args = vec!["commit-tree", tree.as_str(), "-m", readme];
+        if !head.is_empty() {
+            args.extend(["-p", head.as_str()]);
+        }
+        head = read(&args);
+    }
+    read(&["update-ref", "refs/heads/main", &head]);
+
+    // Counts the pushes in $FAKE/pushes and, while there are no more than
+    // $FAKE_MOVES, moves main on the remote before each.
     let bin = dir.path().join("bin");
     fs::create_dir(&bin).unwrap();
-    // A read prints the blob and the content of $FAKE/main.rb, or a 404; the
-    // Nth write records its arguments and decodes its content, failing with
-    // $FAKE/refusal.N when there is one.
-    stand_in(
-        &bin,
-        "gh",
-        "case \"$*\" in\n\
-         *'--method PUT'*)\n\
-         \x20   n=$(($(cat \"$FAKE/writes\" 2>/dev/null || echo 0) + 1))\n\
-         \x20   echo \"$n\" > \"$FAKE/writes\"\n\
-         \x20   printf '%s\\n' \"$@\" > \"$FAKE/args.$n\"\n\
-         \x20   if [ -f \"$FAKE/refusal.$n\" ]; then cat \"$FAKE/refusal.$n\" >&2; exit 1; fi\n\
-         \x20   for arg in \"$@\"; do\n\
-         \x20       case $arg in content=*) printf '%s' \"${arg#content=}\" | base64 -d > \"$FAKE/main.rb\" ;; esac\n\
-         \x20   done\n\
-         \x20   echo 0123abcd ;;\n\
-         *)\n\
-         \x20   if [ ! -f \"$FAKE/main.rb\" ]; then echo 'gh: Not Found (HTTP 404)' >&2; exit 1; fi\n\
-         \x20   echo blob1\n\
-         \x20   base64 < \"$FAKE/main.rb\" ;;\n\
-         esac\n",
+    stand_in::write(
+        &bin.join("git"),
+        &format!(
+            "#!/bin/sh\n\
+             case \" $* \" in *' push '*)\n\
+             \x20   n=$(($(cat \"$FAKE/pushes\" 2>/dev/null || echo 0) + 1))\n\
+             \x20   echo \"$n\" > \"$FAKE/pushes\"\n\
+             \x20   if [ \"$n\" -le \"${{FAKE_MOVES:-0}}\" ]; then\n\
+             \x20       moved=$('{real_git}' -C \"$FAKE_REMOTE\" commit-tree 'main^{{tree}}' -p main -m \"moved $n\")\n\
+             \x20       '{real_git}' -C \"$FAKE_REMOTE\" update-ref refs/heads/main \"$moved\"\n\
+             \x20   fi ;;\n\
+             esac\n\
+             exec '{real_git}' \"$@\"\n"
+        ),
+        &["--version"],
     );
     let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
     let formula_of =
         |version: &str| format!("class Owlshift < Formula\n  version \"{version}\"\nend\n");
     let formula = dir.path().join("owlshift.rb");
-    fs::write(&formula, formula_of("0.2.0")).unwrap();
     let fake = dir.path().join("fake");
-    let run = |main: Option<String>, refusals: &[&str]| {
+    let run = |version: &str, moves: &str| {
         let _ = fs::remove_dir_all(&fake);
         fs::create_dir(&fake).unwrap();
-        if let Some(main) = main {
-            fs::write(fake.join("main.rb"), main).unwrap();
-        }
-        for (n, refusal) in refusals.iter().enumerate() {
-            fs::write(fake.join(format!("refusal.{}", n + 1)), refusal).unwrap();
-        }
+        fs::write(&formula, formula_of(version)).unwrap();
+        let mut envs = isolated.to_vec();
+        envs.extend([
+            ("PATH", path.as_str()),
+            ("FAKE", fake.to_str().unwrap()),
+            ("FAKE_REMOTE", remote.to_str().unwrap()),
+            ("FAKE_MOVES", moves),
+        ]);
         let output = sh(
             &script,
-            &["0.2.0", formula.to_str().unwrap(), "pitchopp/owlshift"],
-            &[("PATH", path.as_str()), ("FAKE", fake.to_str().unwrap())],
+            &[version, formula.to_str().unwrap(), remote.to_str().unwrap()],
+            &envs,
         );
-        let count = fs::read_to_string(fake.join("writes"))
+        let pushes = fs::read_to_string(fake.join("pushes"))
             .map_or(0, |n| n.trim().parse::<usize>().unwrap());
-        let writes: Vec<String> = (1..=count)
-            .map(|n| fs::read_to_string(fake.join(format!("args.{n}"))).unwrap())
-            .collect();
-        let main = fs::read_to_string(fake.join("main.rb")).ok();
-        (output, writes, main)
+        (output, pushes)
     };
+    let bot = "github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>";
 
-    // No formula on main yet: one write, with no blob to guard.
-    let (output, writes, main) = run(None, &[]);
+    // No formula on main yet: one commit on top of main, of the formula alone.
+    let (output, pushes) = run("0.2.0", "0");
     assert!(output.status.success(), "{}", text(&output.stderr));
-    assert_eq!(writes.len(), 1);
-    let args: Vec<&str> = writes[0].lines().collect();
-    for wanted in [
-        "repos/pitchopp/owlshift/contents/Formula/owlshift.rb",
-        "branch=main",
-        "author[name]=github-actions[bot]",
-        "author[email]=41898282+github-actions[bot]@users.noreply.github.com",
-    ] {
-        assert!(args.contains(&wanted), "{args:?}");
-    }
-    assert!(!args.iter().any(|arg| arg.starts_with("sha=")), "{args:?}");
-    let signed_off = "\nSigned-off-by: github-actions[bot] \
-                      <41898282+github-actions[bot]@users.noreply.github.com>\n";
-    assert!(
-        writes[0].contains("message=Update the Homebrew formula to 0.2.0\n")
-            && writes[0].contains(signed_off),
-        "{}",
-        writes[0]
+    assert_eq!(pushes, 1);
+    assert_eq!(read(&["rev-parse", "main~1"]), head);
+    assert_eq!(
+        read(&["diff", "--name-only", "main~1", "main"]),
+        "Formula/owlshift.rb"
     );
-    assert_eq!(main.unwrap(), formula_of("0.2.0"));
+    assert_eq!(
+        read(&["log", "-1", "--format=%an <%ae>|%cn <%ce>"]),
+        format!("{bot}|{bot}")
+    );
+    let message = read(&["log", "-1", "--format=%B"]);
+    assert!(
+        message.starts_with("Update the Homebrew formula to 0.2.0\n")
+            && message.ends_with(&format!("\nSigned-off-by: {bot}")),
+        "{message}"
+    );
+    assert_eq!(
+        read(&["show", "main:Formula/owlshift.rb"]) + "\n",
+        formula_of("0.2.0")
+    );
 
-    // The same formula, or a newer one, on main: nothing written.
-    for on_main in [formula_of("0.2.0"), formula_of("0.10.0")] {
-        let (output, writes, _) = run(Some(on_main.clone()), &[]);
+    // The same formula, or an older one than main's: nothing pushed.
+    let committed = read(&["rev-parse", "main"]);
+    for version in ["0.2.0", "0.1.9"] {
+        let (output, pushes) = run(version, "0");
         assert!(output.status.success(), "{}", text(&output.stderr));
-        assert!(writes.is_empty(), "{on_main}");
-        assert!(
-            text(&output.stdout).starts_with("::notice::"),
-            "{}",
-            text(&output.stdout)
-        );
+        assert_eq!(pushes, 0, "{version}");
+        assert!(text(&output.stdout).starts_with("::notice::"), "{version}");
+        assert_eq!(read(&["rev-parse", "main"]), committed);
     }
 
-    // An older one: replaced, guarded by its blob, once more after a 409.
-    let (output, writes, main) = run(Some(formula_of("0.1.9")), &["gh: Conflict (HTTP 409)"]);
+    // Main moved before the push: fetched again and pushed on top of it.
+    let (output, pushes) = run("0.10.0", "1");
     assert!(output.status.success(), "{}", text(&output.stderr));
-    assert_eq!(writes.len(), 2);
-    assert!(
-        writes[1].lines().any(|arg| arg == "sha=blob1"),
-        "{}",
-        writes[1]
+    assert_eq!(pushes, 2);
+    assert_eq!(read(&["log", "-1", "--format=%s", "main~1"]), "moved 1");
+    assert_eq!(read(&["rev-parse", "main~2"]), committed);
+    assert_eq!(
+        read(&["show", "main:Formula/owlshift.rb"]) + "\n",
+        formula_of("0.10.0")
     );
-    assert_eq!(main.unwrap(), formula_of("0.2.0"));
 
-    // Refused twice for a changed formula, or once for anything else: it
-    // fails, saying why.
-    for (refusals, tries, reason) in [
-        (
-            &["HTTP 409", "gh: Unprocessable (HTTP 422)"][..],
-            2,
-            "HTTP 422",
-        ),
-        (&["gh: Forbidden (HTTP 403)"][..], 1, "HTTP 403"),
-    ] {
-        let (output, writes, _) = run(Some(formula_of("0.1.9")), refusals);
-        assert!(!output.status.success());
-        assert_eq!(writes.len(), tries, "{reason}");
-        assert!(
-            text(&output.stderr).contains(reason),
-            "{}",
-            text(&output.stderr)
-        );
-    }
+    // Moved twice, or refused by the remote: it fails, saying why.
+    let moved = read(&["rev-parse", "main"]);
+    let (output, pushes) = run("0.11.0", "2");
+    assert!(!output.status.success());
+    assert_eq!(pushes, 2);
+    assert!(
+        text(&output.stderr).contains("main moved twice"),
+        "{}",
+        text(&output.stderr)
+    );
+    assert_eq!(read(&["rev-parse", "main~2"]), moved);
+    stand_in::write_executable(
+        &remote.join("hooks/pre-receive"),
+        "#!/bin/sh\necho 'refused by a rule' >&2\nexit 1\n",
+    );
+    let (output, pushes) = run("0.12.0", "0");
+    assert!(!output.status.success());
+    assert_eq!(pushes, 1);
+    let stderr = text(&output.stderr);
+    assert!(
+        stderr.contains("[remote rejected]") && stderr.contains("refused by a rule"),
+        "{stderr}"
+    );
 }

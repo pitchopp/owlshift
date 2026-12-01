@@ -4,20 +4,26 @@ name: Formula
 # formula as Formula/owlshift.rb on main, so `brew install owlshift` from the
 # tap installs it with no hand edit (CONTRIBUTING.md, "Releasing"). The
 # maintainer's decision on OWL-549, 2026-11-12, as the CI-settings floor of
-# architecture section 8 requires: a direct commit with the workflow's own
-# token, no pull request, so nobody reviews the formula before users get it
-# and no CI runs on that commit. What guards it is the signed SHA256SUMS:
+# architecture section 8 requires: a direct commit on main, no pull request,
+# so nobody reviews the formula before users get it, and CI runs on that
+# commit only once it has landed. What guards it is the signed SHA256SUMS:
 # `formula` verifies the release's signature and its archives before
-# anything is written (scripts/release/formula-verify.sh). The commit relies
-# on main having no branch protection that refuses the Actions bot; if one is
-# added, `commit` fails visibly.
+# anything is written (scripts/release/formula-verify.sh).
+#
+# main requires the check `ci` through a ruleset whose one bypass is a deploy
+# key, since the Actions bot cannot be one on a personal repository (OWL-21,
+# decided by the maintainer on 2026-12-01). So `commit` pushes over SSH with
+# that key, a secret of the environment `formula`, which only tags `v*` may
+# deploy to. The key goes into an ssh-agent from memory and never onto disk;
+# GitHub's host keys come from its meta API over HTTPS.
 #
 # A run reads this file, the scripts and minisign.pub at the release's tag,
-# which `formula` requires to be a commit of main. `formula` holds a
-# read-only token and downloads the release; `commit` alone writes, runs
-# nothing it downloads and changes Formula/owlshift.rb only
-# (scripts/release/formula-commit.sh). A prerelease leaves the tap alone. A
-# failed run is retried with "Re-run failed jobs", which keeps the release.
+# which `formula` requires to be a commit of main. Both jobs' tokens are
+# read-only. `formula` downloads the release and sees no secret; `commit`
+# alone writes, runs nothing it downloads and changes Formula/owlshift.rb
+# only (scripts/release/formula-commit.sh). A prerelease leaves the tap
+# alone. A failed run is retried with "Re-run failed jobs", which keeps the
+# release.
 
 on:
   release:
@@ -85,8 +91,7 @@ jobs:
     name: commit
     needs: formula
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
+    environment: formula
     env:
       VERSION: ${{ needs.formula.outputs.version }}
       FORMULA: ${{ needs.formula.outputs.formula }}
@@ -94,10 +99,26 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # A job output loses the file's last newline.
-      - name: Commit the formula on main
+      - name: Trust GitHub's SSH host keys
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          gh api meta --jq '.ssh_keys[] | "github.com " + .' > "$RUNNER_TEMP/known_hosts"
+          test -s "$RUNNER_TEMP/known_hosts"
+      # A job output loses the file's last newline, and ssh-add wants one at
+      # the key's end.
+      - name: Commit the formula on main
+        env:
+          FORMULA_DEPLOY_KEY: ${{ secrets.FORMULA_DEPLOY_KEY }}
+        run: |
+          if [ -z "$FORMULA_DEPLOY_KEY" ]; then
+            echo "::error::the environment formula has no FORMULA_DEPLOY_KEY (CONTRIBUTING.md, Releasing)"
+            exit 1
+          fi
+          eval "$(ssh-agent -s)" > /dev/null
+          trap 'ssh-agent -k > /dev/null' EXIT
+          printf '%s\n' "$FORMULA_DEPLOY_KEY" | ssh-add -
+          unset FORMULA_DEPLOY_KEY
+          export GIT_SSH_COMMAND="ssh -F /dev/null -o BatchMode=yes -o ConnectTimeout=30 -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$RUNNER_TEMP/known_hosts"
           printf '%s\n' "$FORMULA" > "$RUNNER_TEMP/owlshift.rb"
-          sh scripts/release/formula-commit.sh "$VERSION" "$RUNNER_TEMP/owlshift.rb" "$GITHUB_REPOSITORY"
+          sh scripts/release/formula-commit.sh "$VERSION" "$RUNNER_TEMP/owlshift.rb" "git@github.com:$GITHUB_REPOSITORY.git"
