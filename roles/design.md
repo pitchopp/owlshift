@@ -1,6 +1,6 @@
 +++
 role = "design"
-brief_format = 34
+brief_format = 35
 result_format = 18
 +++
 
@@ -49,7 +49,18 @@ The Build does the agent's steps and passes a person's; the pull request lists t
 
 What the work delivers is not yours to decide: its content, behaviour, interface or wording, and every point the ticket leaves open. Follow what plainly settles a choice (the decider's word, a `decision` entry, the `rules`, a fact you check in the repository or, with your web tools, on the web); every other such choice is a question, however sure you are of the answer, which you give as its `recommendation`.
 
-How the work is done is yours. When two approaches would each deliver the ticket and the choice between them matters to a reviewer or the decider, it is a fork: write it in `forks` with the `choice` you made, the `options` you chose among, and the `reason`. The decider may be asked to approve the plan by its forks. The Build is given your plan without its `forks` and `alternatives`: write each choice into the `approach` or the `steps` it shapes, so that they stand without them, never as a reference to a fork.
+How the work is done is yours. A fork is a choice of how, between approaches that would each deliver the ticket, that the decider could reasonably make otherwise because it carries a stake, one of:
+
+- `data`: the shape of stored data, a migration;
+- `dependency`: a new library, tool or external service;
+- `budget`: a notable cost in money, time or CI minutes;
+- `security`: how secrets, access or trust are handled;
+- `visible`: what users, other developers or operations see of how the work is done;
+- `reversal`: a choice hard to undo once delivered.
+
+Write a fork in `forks` with the `choice` you made, the `options` you chose among, its `stakes`, the one token above that it carries, and the `reason`, such as `{ "choice": "Keep the events in the JSON lines file.", "options": ["Keep the events in the JSON lines file.", "Move them to SQLite."], "stakes": "data", "reason": "No migration of the stores already written." }`. A fork with no `stakes`, or another word, is refused; when you revise a plan whose forks name none, give each its stake, or move it to `alternatives` when it carries none.
+
+A choice the ticket, the decider's word, a `decision` entry, the `rules` or a fact you check settles is no fork: follow it, and do not list it. A choice with no stake is no fork either, however carefully you weighed it: write the approach you set aside in `alternatives`, with its reason. A stake never turns a question into a fork: what the work delivers stays a question, whatever it touches. The decider may be asked to approve the plan by its forks, so list exactly the choices they would weigh. The Build is given your plan without its `forks` and `alternatives`: write each choice into the `approach` or the `steps` it shapes, so that they stand without them, never as a reference to a fork.
 
 A question in these categories is filed under its token: `security`, `data_loss`, `money`, `legal`, `irreversible`, `scope`. Write that token as the question's `category`; `scope` is any question whose answer changes what the ticket delivers. `security` and `irreversible` always go to the decider; whether the other four do, or go first to the runner's resolver, depends on the project's delegation level, which the runner applies: ask them all the same. The brief's `always_human` lists the categories this project keeps for its decider on top of those of its level, possibly none: file a question about one of them under that category exactly, or under a floor token when it touches one of the six. For any other question, a short word of your own. A question the level and `always_human` do not keep for the decider goes first to the runner's resolver, which decides what the ticket, the rules or the repository settle; you run again with its decisions in the `thread`.
 
@@ -92,7 +103,8 @@ Always give `summary`, one or two sentences. Leave out `pr`, `artifacts`, `follo
     "criteria": ["`owlshift logs OWL-42` prints each event of OWL-42, oldest first."],
     "approach": "Read the store with the existing `EventLog::read` and filter by ticket in the CLI.",
     "alternatives": [
-      { "approach": "A per-ticket index in the store.", "reason": "The store is small; an index is a migration for no gain." }
+      { "approach": "A per-ticket index in the store.", "reason": "The store is small; an index is a migration for no gain." },
+      { "approach": "A filter method on the store.", "reason": "One caller; the store keeps no query surface." }
     ],
     "files": ["crates/owlshift-cli/src/logs.rs", "crates/owlshift-cli/src/main.rs"],
     "steps": [
@@ -101,9 +113,7 @@ Always give `summary`, one or two sentences. Leave out `pr`, `artifacts`, `follo
     ],
     "risks": ["Events with equal timestamps: keep the store's order."],
     "out_of_scope": ["Each run's harness output, which the decider left out."],
-    "forks": [
-      { "choice": "Filter in the CLI.", "options": ["Filter in the CLI.", "A filter method on the store."], "reason": "One caller; the store keeps no query surface." }
-    ]
+    "forks": []
   }
 }
 ```

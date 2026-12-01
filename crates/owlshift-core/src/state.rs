@@ -1122,10 +1122,11 @@ mod tests {
             .plan_gate(STANDARD, true, PLAN, None)
     }
 
-    /// A risky plan's gate, with the approval of `kept`, if any.
+    /// A risky plan's gate, the plan naming a fork (OWL-689), with the
+    /// approval of `kept`, if any.
     fn risky_gate(kept: Option<&str>) -> PlanGate {
         GatePolicy::new(Vec::<String>::new(), PlanApproval::Never)
-            .plan_gate(RISKY, false, PLAN, kept)
+            .plan_gate(RISKY, true, PLAN, kept)
     }
 
     /// Every state reachable from admission in `pipeline`, each event
@@ -2501,6 +2502,14 @@ mod tests {
         let approved = reachable(RISKY, &[risky_gate(Some(PLAN))]);
         assert!(
             approved
+                .iter()
+                .any(|s| s.status() == Status::Active(Stage::Build))
+        );
+        // A risky plan that names no fork needs no approval (OWL-689).
+        let forkless = GatePolicy::new(Vec::<String>::new(), PlanApproval::Always)
+            .plan_gate(RISKY, false, PLAN, None);
+        assert!(
+            reachable(RISKY, &[forkless])
                 .iter()
                 .any(|s| s.status() == Status::Active(Stage::Build))
         );

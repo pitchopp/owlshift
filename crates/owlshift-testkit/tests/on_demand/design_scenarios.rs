@@ -31,7 +31,7 @@ pub(super) const FORKED: &str = r#"{"goal":"Add GREETING.md saying Hello.",
 "criteria":["GREETING.md says Hello."],
 "approach":"Write GREETING.md with the line the gate greps.",
 "steps":[{"what":"Add GREETING.md.","test":"The gate's grep for Hello."}],
-"forks":[{"choice":"Markdown.","options":["Markdown.","Plain text."],
+"forks":[{"choice":"Markdown.","options":["Markdown.","Plain text."],"stakes":"visible",
 "reason":"The repository's docs are Markdown."}]}"#;
 
 /// A plan with a fork and an alternative set aside, which the Build's brief
@@ -41,7 +41,7 @@ const FORKED_WITH_ALTERNATIVE: &str = r#"{"goal":"Add GREETING.md saying Hello."
 "approach":"Write GREETING.md with the line the gate greps.",
 "alternatives":[{"approach":"Greet in the README.","reason":"The ticket names GREETING.md."}],
 "steps":[{"what":"Add GREETING.md.","test":"The gate's grep for Hello."}],
-"forks":[{"choice":"Markdown.","options":["Markdown.","Plain text."],
+"forks":[{"choice":"Markdown.","options":["Markdown.","Plain text."],"stakes":"visible",
 "reason":"The repository's docs are Markdown."}]}"#;
 
 /// A design run's `done` with `plan`.
@@ -1042,7 +1042,7 @@ fn a_risky_plan_is_approved_and_its_build_starts_from_the_moved_base() {
         .expect("the approval round");
     assert!(
         round.contains(
-            "**The plan's forks**, each with its choice:\n- Fork 1: Markdown. · its options"
+            "**The plan's forks**, each with its choice:\n- Fork 1 (visible): Markdown. · its options"
         ),
         "{round}"
     );
@@ -1064,8 +1064,8 @@ fn a_risky_plan_is_approved_and_its_build_starts_from_the_moved_base() {
             .marked("[owlshift] PLAN")
             .contains("**Next.** The plan waits for its approval")
     );
-    // `risky` forces `always`: the approval is the decider's alone, with no
-    // resolver run (OWL-342).
+    // `risky` with a fork (OWL-689): the approval is the decider's alone,
+    // with no resolver run (OWL-342).
     assert!(!bench.roles().contains(&Role::Resolver));
     assert_eq!(bench.stage(), "Needs Input");
     let planned_on = bench.record().plan.unwrap().base;
@@ -1128,7 +1128,7 @@ fn a_changed_plan_gets_one_more_pass_and_is_asked_again() {
     bench.answer("Use plain text instead.");
     let replies = vec![
         bench.read(&check(&[("Q1", "answered", "Plain text instead.")])),
-        bench.read(&answered("changed", Some(REVISED))),
+        bench.read(&answered("changed", Some(REVISED_PLAIN))),
         bench.read(&reviewed(&[])),
         bench.read(&reviewed(&[])),
         bench.read(&reviewed(&[])),
@@ -1201,7 +1201,7 @@ fn superseded_comments_fold_where_the_tracker_resolves_them() {
     bench.answer("Use plain text instead.");
     let replies = vec![
         bench.read(&check(&[("Q1", "answered", "Plain text instead.")])),
-        bench.read(&answered("changed", Some(REVISED))),
+        bench.read(&answered("changed", Some(REVISED_PLAIN))),
         bench.read(&reviewed(&[])),
         bench.read(&reviewed(&[])),
         bench.read(&reviewed(&[])),
@@ -1870,7 +1870,7 @@ const FORKED_ENCODED: &str = r#"{"goal":"Add GREETING.md saying Hello.",
 "criteria":["GREETING.md says Hello."],
 "approach":"Write GREETING.md with the line the gate greps.",
 "steps":[{"what":"Add GREETING.md, encoded in UTF-8.","test":"The gate's grep for Hello."}],
-"forks":[{"choice":"Markdown.","options":["Markdown.","Plain text."],
+"forks":[{"choice":"Markdown.","options":["Markdown.","Plain text."],"stakes":"visible",
 "reason":"The repository's docs are Markdown."}]}"#;
 
 /// [`FORKED`] with its fork chosen otherwise.
@@ -1878,8 +1878,17 @@ const FORKED_PLAIN: &str = r#"{"goal":"Add GREETING.md saying Hello.",
 "criteria":["GREETING.md says Hello."],
 "approach":"Write GREETING.md with the line the gate greps.",
 "steps":[{"what":"Add GREETING.md.","test":"The gate's grep for Hello."}],
-"forks":[{"choice":"Plain text.","options":["Markdown.","Plain text."],
+"forks":[{"choice":"Plain text.","options":["Markdown.","Plain text."],"stakes":"visible",
 "reason":"The repository's docs are Markdown."}]}"#;
+
+/// [`REVISED`] keeping a fork, chosen otherwise: a risky plan that still
+/// names one is asked again (OWL-689).
+pub(super) const REVISED_PLAIN: &str = r#"{"goal":"Add GREETING.md saying Hello.",
+"criteria":["GREETING.md says Hello."],
+"approach":"Write GREETING.md with the line the gate greps, the word checked.",
+"steps":[{"what":"Add GREETING.md.","test":"The gate's grep for the word Hello."}],
+"forks":[{"choice":"Plain text.","options":["Markdown.","Plain text."],"stakes":"visible",
+"reason":"The decider asked for plain text."}]}"#;
 
 /// The resolver's change to the plan on its approval round, option B,
 /// `decision` saying what.
@@ -2177,12 +2186,16 @@ fn the_plan_lives_in_one_document_updated_at_each_pass() {
     ] {
         assert!(first.contains(text), "{text}\n---\n{first}");
     }
-    assert!(bench.plan_document().contains("Fork 1: Markdown."));
+    assert!(
+        bench
+            .plan_document()
+            .contains("Fork 1 (visible): Markdown.")
+    );
 
     bench.answer("Use plain text instead.");
     let replies = vec![
         bench.read(&check(&[("Q1", "answered", "Plain text instead.")])),
-        bench.read(&answered("changed", Some(REVISED))),
+        bench.read(&answered("changed", Some(REVISED_PLAIN))),
         bench.read(&reviewed(&[])),
         bench.read(&reviewed(&[])),
         bench.read(&reviewed(&[])),
@@ -2203,7 +2216,7 @@ fn the_plan_lives_in_one_document_updated_at_each_pass() {
         "**Plan version 2, design review pass 2:**",
         "**Changed since version 1.**\n- The approach changed.\n- The steps changed.\n- The \
          forks changed.",
-        "**Forks:** 0.",
+        "**Forks:** 1.",
     ] {
         assert!(second.contains(text), "{text}\n---\n{second}");
     }
@@ -2216,7 +2229,14 @@ fn the_plan_lives_in_one_document_updated_at_each_pass() {
     ] {
         assert!(document.contains(text), "{text}\n---\n{document}");
     }
-    assert!(!document.contains("Fork 1: Markdown."), "{document}");
+    assert!(
+        !document.contains("Fork 1 (visible): Markdown."),
+        "{document}"
+    );
+    assert!(
+        document.contains("Fork 1 (visible): Plain text."),
+        "{document}"
+    );
     let kept = bench.record().plan.unwrap();
     let published = kept.published.expect("the published plan");
     assert_eq!(

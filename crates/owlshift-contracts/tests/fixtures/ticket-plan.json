@@ -1,5 +1,5 @@
 {
-  "format": 4,
+  "format": 5,
   "plan": {
     "goal": "Add the logs command, printing one ticket's events oldest first.",
     "criteria": [
@@ -33,6 +33,7 @@
         "options": [
           "Local times."
         ],
+        "stakes": "visible",
         "reason": "The event log stores UTC, and a grep finds them."
       }
     ]

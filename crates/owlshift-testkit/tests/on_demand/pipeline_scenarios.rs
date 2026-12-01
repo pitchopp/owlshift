@@ -14,7 +14,8 @@ use owlshift_contracts::review::Mandate;
 use owlshift_core::vocab::Harness as HarnessKind;
 
 use super::design_scenarios::{
-    FORKED, PLAN, REPLAN, REVISED, TRADE_OFF, answered, designed, reviewed, revised, ruled,
+    FORKED, PLAN, REPLAN, REVISED, REVISED_PLAIN, TRADE_OFF, answered, designed, reviewed, revised,
+    ruled,
 };
 use super::drain_scenarios::{by_pass, done_for, merge_read};
 use super::review_scenarios::{FORGE, review};
@@ -25,7 +26,9 @@ use super::*;
 const REPLANNED: &str = r#"{"goal":"Add GREETING.md saying Hello.",
 "criteria":["GREETING.md says Hello."],
 "approach":"Write GREETING.md in plain text, as the decider answered the replan.",
-"steps":[{"what":"Write GREETING.md.","test":"The gate's grep for Hello."}]}"#;
+"steps":[{"what":"Write GREETING.md.","test":"The gate's grep for Hello."}],
+"forks":[{"choice":"Plain text.","options":["Markdown.","Plain text."],"stakes":"visible",
+"reason":"The decider answered the replan."}]}"#;
 
 /// An intake `done` whose verdict is `variant`, on the bench's routing.
 fn verdict(variant: &str) -> String {
@@ -622,9 +625,9 @@ fn scenario_a_standard_ticket_walks_to_its_merge_through_a_review_loop() {
 /// and debt, then put to the decider, whose reply picks the fork's other
 /// option: the design run changes the plan, which gets one pass and is
 /// asked again, with no Build meanwhile, each approval the decider's alone
-/// with no resolver run, as `risky` forces `always` (OWL-342). Approved, the
-/// Build follows it, then asks a `replan`, which the resolver passes on to
-/// the decider. Watch continues the answer back to Design: a new plan, its
+/// with no resolver run, as on `risky` (OWL-342), each plan naming a fork
+/// (OWL-689). Approved, the Build follows it, then asks a `replan`, which
+/// the resolver passes on to the decider. Watch continues the answer back to Design: a new plan, its
 /// pass, its approval asked and given, then the Build, `risky`'s two Verify
 /// seats, the pull request and its merge.
 #[test]
@@ -644,7 +647,7 @@ fn scenario_a_risky_plan_refused_approved_and_replanned() {
     replies.extend(three());
     replies.extend([
         bench.read(&check(&[("Q1", "answered", "Plain text instead.")])),
-        bench.read(&answered("changed", Some(REVISED))),
+        bench.read(&answered("changed", Some(REVISED_PLAIN))),
     ]);
     replies.extend(three());
     replies.extend([

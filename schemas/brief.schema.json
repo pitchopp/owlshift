@@ -92,7 +92,7 @@
     "format": {
       "description": "The format version of this document.",
       "type": "integer",
-      "const": 34
+      "const": 35
     },
     "gate": {
       "description": "The project's full gate, from `stack.gate` in its configuration: the\ncommands the runner runs, in order, from the worktree root, on the\ncommit a Build or a rebase run delivers; the build role runs them, or\nnarrows them to its change, before it delivers, and the rebase role\nruns none of them, the runner's gate after its `done` being the\ncheck (OWL-659). The runner is its only author; an empty list means\nthe project has no gate, or, in a rebase of a Build not delivered\nyet, that the Build's gate judges the branch after it.",
@@ -889,7 +889,7 @@
       ]
     },
     "Fork": {
-      "description": "A fork of the plan: its choice, the options it chose among, and why.",
+      "description": "A fork of the plan: its choice, the options it chose among, what a\ndecider could weigh in it, and why.",
       "type": "object",
       "properties": {
         "choice": {
@@ -904,6 +904,17 @@
         },
         "reason": {
           "type": "string"
+        },
+        "stakes": {
+          "description": "What makes it a choice a decider could make otherwise (OWL-689,\narchitecture section 5, \"What makes a fork\"). A design run's\n`result.json` names one for every fork, refused without; a plan kept\nbefore OWL-689 has none, and keeps its text and hash.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Stake"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": false,
@@ -1962,6 +1973,41 @@
         "verify",
         "deliver",
         "watch"
+      ]
+    },
+    "Stake": {
+      "description": "The stake a fork carries (OWL-689): what a decider could weigh in the\nchoice, one token.",
+      "oneOf": [
+        {
+          "description": "The shape of stored data, a migration.",
+          "type": "string",
+          "const": "data"
+        },
+        {
+          "description": "A new library, tool or external service.",
+          "type": "string",
+          "const": "dependency"
+        },
+        {
+          "description": "A notable cost in money, time or CI minutes.",
+          "type": "string",
+          "const": "budget"
+        },
+        {
+          "description": "How secrets, access or trust are handled.",
+          "type": "string",
+          "const": "security"
+        },
+        {
+          "description": "What users, other developers or operations see of how the work is\ndone.",
+          "type": "string",
+          "const": "visible"
+        },
+        {
+          "description": "A choice hard to undo once delivered.",
+          "type": "string",
+          "const": "reversal"
+        }
       ]
     },
     "StateKind": {

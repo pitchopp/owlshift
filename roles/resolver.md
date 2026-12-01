@@ -1,6 +1,6 @@
 +++
 role = "resolver"
-brief_format = 34
+brief_format = 35
 result_format = 18
 +++
 

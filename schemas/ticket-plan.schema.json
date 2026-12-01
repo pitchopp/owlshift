@@ -29,7 +29,7 @@
     "format": {
       "description": "The format version of this document.",
       "type": "integer",
-      "const": 4
+      "const": 5
     },
     "handed": {
       "description": "The agent's steps of this plan the resolver handed to a person, the\nverdict `person_step` on a Build that stopped `blocked` there (format\n4, OWL-620; architecture section 4, \"A `blocked` through the\nresolver\"): each read as a person's step due as it says\n([`TicketPlan::effective`]), the plan's own text, and every hash, left\nas written. In increasing order, each once. A new plan starts with\nnone.",
@@ -94,7 +94,7 @@
       ]
     },
     "Fork": {
-      "description": "A fork of the plan: its choice, the options it chose among, and why.",
+      "description": "A fork of the plan: its choice, the options it chose among, what a\ndecider could weigh in it, and why.",
       "type": "object",
       "properties": {
         "choice": {
@@ -109,6 +109,17 @@
         },
         "reason": {
           "type": "string"
+        },
+        "stakes": {
+          "description": "What makes it a choice a decider could make otherwise (OWL-689,\narchitecture section 5, \"What makes a fork\"). A design run's\n`result.json` names one for every fork, refused without; a plan kept\nbefore OWL-689 has none, and keeps its text and hash.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Stake"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": false,
@@ -407,6 +418,41 @@
       "description": "A question's identifier within a round: Q1, Q2, and so on.",
       "type": "string",
       "pattern": "^Q[1-9][0-9]*$"
+    },
+    "Stake": {
+      "description": "The stake a fork carries (OWL-689): what a decider could weigh in the\nchoice, one token.",
+      "oneOf": [
+        {
+          "description": "The shape of stored data, a migration.",
+          "type": "string",
+          "const": "data"
+        },
+        {
+          "description": "A new library, tool or external service.",
+          "type": "string",
+          "const": "dependency"
+        },
+        {
+          "description": "A notable cost in money, time or CI minutes.",
+          "type": "string",
+          "const": "budget"
+        },
+        {
+          "description": "How secrets, access or trust are handled.",
+          "type": "string",
+          "const": "security"
+        },
+        {
+          "description": "What users, other developers or operations see of how the work is\ndone.",
+          "type": "string",
+          "const": "visible"
+        },
+        {
+          "description": "A choice hard to undo once delivered.",
+          "type": "string",
+          "const": "reversal"
+        }
+      ]
     },
     "StepAnswer": {
       "description": "How a person's step was answered (OWL-619).",

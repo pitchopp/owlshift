@@ -1640,7 +1640,8 @@ function itemText(item) {
     return item.approach + " — " + item.reason;
   }
   if (item && item.choice !== undefined) {
-    return item.choice + " — " + item.reason;
+    // A fork's stake beside its choice (OWL-689), none on an older plan.
+    return item.choice + (item.stakes ? " (" + item.stakes + ")" : "") + " — " + item.reason;
   }
   return JSON.stringify(item);
 }

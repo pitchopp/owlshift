@@ -978,8 +978,13 @@ pub(crate) fn approval_note(
     let lines = |cap: usize| -> Vec<String> {
         let mut lines = vec!["**The plan's forks**, each with its choice:".to_owned()];
         lines.extend(plan.forks.iter().enumerate().map(|(n, fork)| {
+            // Its stake beside it (OWL-689), none on a plan kept before.
+            let stake = fork
+                .stakes
+                .map(|stake| format!(" ({})", stake.as_str()))
+                .unwrap_or_default();
             format!(
-                "- Fork {}: {} · {options}",
+                "- Fork {}{stake}: {} · {options}",
                 n + 1,
                 clip(&flatten(&fork.choice), cap)
             )
@@ -2833,7 +2838,7 @@ fn codex_drop_reason(outcome: &Outcome, event: Event) -> String {
 
 #[cfg(test)]
 mod tests {
-    use owlshift_contracts::review::{Alternative, Fork, Mandate, PlanStep, Ruling};
+    use owlshift_contracts::review::{Alternative, Fork, Mandate, PlanStep, Ruling, Stake};
     use owlshift_core::state::{Status, TicketState};
 
     use crate::writer::MAX_POINTER_URL_CHARS;
@@ -3262,6 +3267,7 @@ mod tests {
         let before = plan(vec![Fork {
             choice: "Markdown.".to_owned(),
             options: vec!["Markdown.".to_owned(), "Plain text.".to_owned()],
+            stakes: Some(Stake::Data),
             reason: "The docs are Markdown.".to_owned(),
         }]);
         let edit = |change: fn(&mut Plan)| {
@@ -3482,6 +3488,7 @@ mod tests {
         let fork = |choice: &str, other: &str| Fork {
             choice: choice.to_owned(),
             options: vec![choice.to_owned(), other.to_owned()],
+            stakes: Some(Stake::Data),
             reason: "R".to_owned(),
         };
         let labels = |question: &Question| -> Vec<String> {
@@ -3533,6 +3540,7 @@ mod tests {
         let fork = |choice: &str, other: &str| Fork {
             choice: choice.to_owned(),
             options: vec![choice.to_owned(), other.to_owned()],
+            stakes: Some(Stake::Data),
             reason: "R".to_owned(),
         };
         let forked = plan(vec![
@@ -3621,6 +3629,7 @@ mod tests {
                     "Keep the whole plan in the ticket ref and ".repeat(2)
                 ),
                 options,
+                stakes: Some(Stake::Data),
                 reason: "R".to_owned(),
             }
         };
@@ -3662,6 +3671,7 @@ mod tests {
         let plan = plan(vec![Fork {
             choice: "Markdown.".to_owned(),
             options: vec!["Markdown.".to_owned(), "Plain text.".to_owned()],
+            stakes: Some(Stake::Data),
             reason: "R".to_owned(),
         }]);
         let question = approval_question(&plan, Some(link(URL)));
@@ -3683,7 +3693,7 @@ The plan passed its design review. Its forks are in [the plan's document]({URL})
 **Recommendation: A.** The plan passed its design review.
 
 **The plan's forks**, each with its choice:
-- Fork 1: Markdown. · [its options]({URL})
+- Fork 1 (data): Markdown. · [its options]({URL})
 
 ---
 Reply `Q1: A`, `ok` to take every recommendation, or in your own words.

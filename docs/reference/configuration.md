@@ -307,7 +307,7 @@ Named resources a ticket can hold, each with the paths it covers (`*` one path p
 
 #### `pipeline.default`
 
-A ticket's pipeline variant, unless intake or a label picks another: "trivial" (build and verify), "standard" (design, design review, build and verify) or "risky" (standard, a person approving the plan). Required.
+A ticket's pipeline variant, unless intake or a label picks another: "trivial" (build and verify), "standard" (design, design review, build and verify) or "risky" (standard, a person approving a plan that names a fork, whatever plan_approval says). Required.
 
 ```toml
 [pipeline]
@@ -316,7 +316,7 @@ default = "standard"
 
 #### `pipeline.plan_approval`
 
-When a person approves the plan before Build: "always", "on-fork" (when the plan leaves a choice open) or "never". Required.
+When a person approves a standard ticket's plan before Build: "always", "on-fork" (when the plan names a fork, a choice a person could weigh) or "never". Required.
 
 ```toml
 plan_approval = "on-fork"

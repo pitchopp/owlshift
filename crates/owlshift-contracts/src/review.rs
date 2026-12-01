@@ -194,14 +194,65 @@ pub struct OwedStep {
     pub when: StepWhen,
 }
 
-/// A fork of the plan: its choice, the options it chose among, and why.
+/// A fork of the plan: its choice, the options it chose among, what a
+/// decider could weigh in it, and why.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Fork {
     pub choice: String,
     #[schemars(length(min = 1))]
     pub options: Vec<String>,
+    /// What makes it a choice a decider could make otherwise (OWL-689,
+    /// architecture section 5, "What makes a fork"). A design run's
+    /// `result.json` names one for every fork, refused without; a plan kept
+    /// before OWL-689 has none, and keeps its text and hash.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stakes: Option<Stake>,
     pub reason: String,
+}
+
+/// The stake a fork carries (OWL-689): what a decider could weigh in the
+/// choice, one token.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Stake {
+    /// The shape of stored data, a migration.
+    Data,
+    /// A new library, tool or external service.
+    Dependency,
+    /// A notable cost in money, time or CI minutes.
+    Budget,
+    /// How secrets, access or trust are handled.
+    Security,
+    /// What users, other developers or operations see of how the work is
+    /// done.
+    Visible,
+    /// A choice hard to undo once delivered.
+    Reversal,
+}
+
+impl Stake {
+    /// Every stake, in the design's order.
+    pub const ALL: [Self; 6] = [
+        Self::Data,
+        Self::Dependency,
+        Self::Budget,
+        Self::Security,
+        Self::Visible,
+        Self::Reversal,
+    ];
+
+    /// The token, as the plan writes it.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Data => "data",
+            Self::Dependency => "dependency",
+            Self::Budget => "budget",
+            Self::Security => "security",
+            Self::Visible => "visible",
+            Self::Reversal => "reversal",
+        }
+    }
 }
 
 impl Plan {
@@ -286,6 +337,24 @@ impl Plan {
             ));
         }
         Ok(())
+    }
+
+    /// The rule of a plan a design run writes (OWL-689): every fork names
+    /// its stake. A plan kept before OWL-689 is not held to it, so only a
+    /// run's result checks it.
+    pub(crate) fn check_stakes(&self, contract: &'static str) -> Result<(), ContractError> {
+        match self.forks.iter().position(|fork| fork.stakes.is_none()) {
+            Some(n) => Err(ContractError::invalid(
+                contract,
+                format!(
+                    "fork {} of the plan names no stakes: one of {}; a choice with no stake is \
+                     an alternative, not a fork",
+                    n + 1,
+                    Stake::ALL.map(Stake::as_str).join(", ")
+                ),
+            )),
+            None => Ok(()),
+        }
     }
 
     /// The rules of a person's steps (OWL-619): a person's step says when
@@ -758,8 +827,10 @@ impl TicketPlan {
     /// format-2 one, written before a round at Watch asked a person's steps,
     /// is read with no check, and refused when it keeps one; a format-3 one,
     /// written before the resolver handed a step to a person (OWL-620), is
-    /// read with none handed, and refused when it keeps one; the next write
-    /// gives each the current format.
+    /// read with none handed, and refused when it keeps one; a format-4 one,
+    /// written before a fork named its stake (OWL-689), and any older one,
+    /// is read with no fork's stake, and refused when a fork names one; the
+    /// next write gives each the current format.
     pub fn parse(input: &str) -> Result<Self, ContractError> {
         let older = format::parse_json_older(Self::CONTRACT, 1, PLAN_FORMAT, "owed", input)
             .map(|read| (1, read))
@@ -770,11 +841,26 @@ impl TicketPlan {
             .or_else(|| {
                 format::parse_json_older(Self::CONTRACT, 3, PLAN_FORMAT, "handed", input)
                     .map(|read| (3, read))
+            })
+            .or_else(|| {
+                // Format 5 adds no field of its own, only a fork's `stakes`,
+                // checked below; a top-level `stakes` is refused either way.
+                format::parse_json_older(Self::CONTRACT, 4, PLAN_FORMAT, "stakes", input)
+                    .map(|read| (4, read))
             });
         let plan: Self = match older {
             Some((older, read)) => {
                 let plan: Self = read?;
-                if !plan.handed.is_empty() {
+                if let Some(n) = plan.plan.forks.iter().position(|f| f.stakes.is_some()) {
+                    return Err(ContractError::invalid(
+                        Self::CONTRACT,
+                        format!(
+                            "format {older} records no fork's stakes, but fork {} names one",
+                            n + 1
+                        ),
+                    ));
+                }
+                if older < 4 && !plan.handed.is_empty() {
                     return Err(ContractError::invalid(
                         Self::CONTRACT,
                         format!("format {older} records no step handed to a person"),
@@ -1973,7 +2059,7 @@ mod tests {
                     "plan_sha256",
                 ),
                 (&|d| d["plan"]["extra"] = 1.into(), "unknown field"),
-                (&|d| d["format"] = 5.into(), "upgrade Owlshift"),
+                (&|d| d["format"] = 6.into(), "upgrade Owlshift"),
                 // A person's step, its `when`, and the steps owed (OWL-619).
                 (
                     &|d| d["plan"]["steps"][1]["by"] = "robot".into(),
@@ -2092,7 +2178,7 @@ mod tests {
         let read = TicketPlan::parse(&older.to_string()).unwrap();
         assert!(read.owed_steps().is_empty());
         assert_eq!(read.owed_before_merge(), 0);
-        assert!(read.render().contains("\"format\": 4"), "{}", read.render());
+        assert!(read.render().contains("\"format\": 5"), "{}", read.render());
         // Format 2, written before a round asked a person's steps, is read
         // with no check.
         let mut second = ticket_plan();
@@ -2109,6 +2195,73 @@ mod tests {
         assert_eq!(
             serde_json::to_string(&person).unwrap(),
             r#"{"what":"Check it.","test":"It shows.","by":"person","when":"before_merge"}"#
+        );
+    }
+
+    /// A fork's stake (OWL-689): a plan kept before it, with no stake, is
+    /// read whatever its format and renders as before, so a kept approval
+    /// and a published part's hash still bind it; a format-5 plan keeps its
+    /// stake; an older format naming one, or a word that is no stake, is
+    /// refused. Only a run's result needs the stake ([`Plan::check_stakes`]).
+    #[test]
+    fn a_fork_s_stake_is_kept_and_a_plan_without_keeps_its_hash() {
+        let stakeless = r#"[{"choice":"X","options":["Y"],"reason":"simpler"}]"#;
+        let read = TicketPlan::parse(&ticket_plan().to_string()).unwrap();
+        assert_eq!(read.plan.part_canonical(PlanPart::Forks), stakeless);
+        let mut fourth = ticket_plan();
+        fourth["format"] = 4.into();
+        let fourth = TicketPlan::parse(&fourth.to_string()).unwrap();
+        assert_eq!(fourth.plan.canonical(), read.plan.canonical());
+        let rendered = fourth.render();
+        assert!(rendered.starts_with("{\n  \"format\": 5,"), "{rendered}");
+        assert_eq!(TicketPlan::parse(&rendered).unwrap(), fourth);
+        let error = read.plan.check_stakes("c").unwrap_err().to_string();
+        assert!(
+            error.contains(
+                "fork 1 of the plan names no stakes: one of data, dependency, budget, security, \
+                 visible, reversal"
+            ),
+            "{error}"
+        );
+
+        let staked = || {
+            let mut plan = ticket_plan();
+            plan["format"] = 5.into();
+            plan["plan"]["forks"][0]["stakes"] = "data".into();
+            plan
+        };
+        let kept = TicketPlan::parse(&staked().to_string()).unwrap();
+        assert_eq!(kept.plan.forks[0].stakes, Some(Stake::Data));
+        assert_eq!(
+            kept.plan.part_canonical(PlanPart::Forks),
+            r#"[{"choice":"X","options":["Y"],"stakes":"data","reason":"simpler"}]"#
+        );
+        kept.plan.check_stakes("c").unwrap();
+        refuses(
+            staked,
+            TicketPlan::parse,
+            &[
+                (
+                    &|d| d["format"] = 4.into(),
+                    "format 4 records no fork's stakes, but fork 1 names one",
+                ),
+                (
+                    &|d| d["format"] = 3.into(),
+                    "format 3 records no fork's stakes, but fork 1 names one",
+                ),
+                (
+                    &|d| d["plan"]["forks"][0]["stakes"] = "cost".into(),
+                    "unknown variant `cost`",
+                ),
+                (
+                    &|d| d["plan"]["forks"][0]["stakes"] = "Data".into(),
+                    "unknown variant `Data`",
+                ),
+                (
+                    &|d| d["plan"]["forks"][0]["stakes"] = "".into(),
+                    "unknown variant ``",
+                ),
+            ],
         );
     }
 
@@ -2577,12 +2730,12 @@ mod tests {
             }]
         );
         let rendered = plan.render();
-        assert!(rendered.starts_with("{\n  \"format\": 4,"), "{rendered}");
+        assert!(rendered.starts_with("{\n  \"format\": 5,"), "{rendered}");
         assert_eq!(TicketPlan::parse(&rendered).unwrap(), plan);
 
         let current = || {
             let mut plan = ticket_plan();
-            plan["format"] = 4.into();
+            plan["format"] = 5.into();
             plan
         };
         refuses(

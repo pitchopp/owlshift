@@ -314,8 +314,8 @@ mod tests {
         use crate::vocab::{PlanApproval, Variant};
         let policy = GatePolicy::new(Vec::<String>::new(), PlanApproval::Never);
         let plan = "a".repeat(64);
-        let shut = policy.plan_gate(Pipeline::new(Variant::Risky), false, &plan, None);
-        let open = policy.plan_gate(Pipeline::new(Variant::Risky), false, &plan, Some(&plan));
+        let shut = policy.plan_gate(Pipeline::new(Variant::Risky), true, &plan, None);
+        let open = policy.plan_gate(Pipeline::new(Variant::Risky), true, &plan, Some(&plan));
         assert_eq!(
             PassOutcome::Passed.design_review_event(shut),
             Event::Questions

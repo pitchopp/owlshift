@@ -749,6 +749,7 @@ pub(crate) mod tests {
         Fork {
             choice: choice.to_owned(),
             options: vec![choice.to_owned(), other.to_owned()],
+            stakes: None,
             reason: "R".to_owned(),
         }
     }
