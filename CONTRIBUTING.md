@@ -35,7 +35,7 @@ CI adds `--locked` to the clippy and test steps, so a change to a `Cargo.toml` m
 
 - One issue per pull request. Put the issue ID in the branch name: `owl-12-short-title`.
 - The pull request says what changed, why, and how it was tested.
-- CI must be green on every platform before review.
+- CI must be green on every platform before review. A ruleset on main requires the check `ci`, which passes only when every leg did: a pull request whose `ci` fails cannot be merged, and nobody pushes to main directly. Its one bypass is the formula's deploy key ("Releasing", below).
 - Everything is written in English: code, comments, documentation, commit messages.
 - Commit messages start with a verb in the imperative mood: "Add the doctor command", not "Added" or "Adds".
 
@@ -62,10 +62,11 @@ A pull request with an unsigned commit cannot be merged.
 
 The maintainer makes releases. The workflow is `.github/workflows/release.yml`, and the formats are in the [build plan](docs/design/build-plan.md), "P9 · Open-source readiness", part 10.
 
-**Once.** These steps were done for 0.1.0, on 2026-11-12.
+**Once.** Steps 1 and 2 were done for 0.1.0, on 2026-11-12; step 3 comes with OWL-21.
 
 1. Make Owlshift's signing key without a password, since nobody could type one in the workflow: `minisign -G -W -p minisign.pub -s owlshift-release.key`. Keep the secret key offline, for instance in a password manager. Commit `minisign.pub` at the repository's root.
 2. Create the environment `release`: deployment tags `v*`, and yourself as required reviewer. Store the key in it with `gh secret set MINISIGN_SECRET_KEY --env release -R pitchopp/owlshift < owlshift-release.key`. The reviewer guards against another account's tag. It does not stop a tool that holds your own GitHub token: never let one approve a deployment.
+3. For the formula's commit (OWL-21): make a key with `ssh-keygen -t ed25519 -N '' -C owlshift-formula -f owlshift-formula`, add `owlshift-formula.pub` as a deploy key of the repository with write access, then create the environment `formula` with deployment tags `v*` and no reviewer, and store the private key in it with `gh secret set FORMULA_DEPLOY_KEY --env formula -R pitchopp/owlshift < owlshift-formula`. Delete both files afterwards. Then activate the ruleset on main that requires `ci`, with deploy keys as its only bypass.
 
 **Each release.**
 
@@ -75,7 +76,7 @@ The maintainer makes releases. The workflow is `.github/workflows/release.yml`, 
 4. Check the draft release: one `owlshift-<version>-<target>.tar.gz` per target, `SHA256SUMS` and `SHA256SUMS.minisig`. Each archive holds `owlshift`, `LICENSE`, `README.md` and `THIRD-PARTY-NOTICES.txt` (`tar -tzf <archive>`), which also holds the Rust standard library notice and, on Linux, musl's. Then publish it. Publish only a draft this workflow made: publishing any release starts `.github/workflows/formula.yml`.
 5. `formula.yml` verifies the published release, its signature and its two macOS archives, then commits its formula as `Formula/owlshift.rb` on main, as `github-actions[bot]`. The repository is its own tap. Check that commit, then that the formula installs on a Mac with `brew tap pitchopp/owlshift https://github.com/pitchopp/owlshift`, `brew trust --formula pitchopp/owlshift/owlshift` and `brew install owlshift`: the release's own URLs are checked by a download only there. If its run fails, fix the cause, then "Re-run failed jobs" on that run, which keeps the release.
 
-The formula's commit has no pull request, no review and no CI, by the maintainer's decision on OWL-549 (2026-11-12). It is written only from a `SHA256SUMS` Owlshift's key signed for that version, and never takes the tap back to an older version; a prerelease leaves it alone. It relies on main having no branch protection that refuses `github-actions[bot]`: if main gets one, the job `commit` fails with GitHub's refusal, and either the bot is allowed to push to main or a pull request comes back.
+The formula's commit has no pull request and no review, by the maintainer's decision on OWL-549 (2026-11-12), and CI runs on it only once it is on main. It is written only from a `SHA256SUMS` Owlshift's key signed for that version, and never takes the tap back to an older version; a prerelease leaves it alone. The job `commit` pushes it over SSH with the deploy key of the environment `formula`, the ruleset's one bypass (OWL-21, 2026-12-01): GitHub does not let the Actions bot bypass a ruleset of a personal repository. A push the ruleset refuses means the key is missing, read-only or no longer a bypass actor.
 
 The job `notices` fails when a crate of the binary is under a licence `scripts/release/about.toml` does not accept. Accepting it is a legal decision, recorded on a ticket before the licence is added there; otherwise replace the crate.
 
@@ -83,7 +84,7 @@ If a run fails, delete the draft if there is one and the tag (`git push origin :
 
 **Checking a release.** `minisign -Vm SHA256SUMS -p minisign.pub` checks the signature, then `sha256sum -c --ignore-missing SHA256SUMS` checks the archives. The Linux install script checks the archive's checksum only. That catches a damaged download, not someone able to replace the release's files: the signature is what says the files are Owlshift's.
 
-**A leaked key.** Make a new key, replace `minisign.pub` and the secret, and release again. A binary that carries the old key (`owlshift self-update`, OWL-541) refuses the new release until it is reinstalled by hand.
+**A leaked key.** Make a new key, replace `minisign.pub` and the secret, and release again. A binary that carries the old key (`owlshift self-update`, OWL-541) refuses the new release until it is reinstalled by hand. The formula's deploy key can push anything to main past the required check, not only the formula: if it leaks, delete it from the repository's deploy keys at once, then make a new one as in "Once", step 3.
 
 ## Licence
 
