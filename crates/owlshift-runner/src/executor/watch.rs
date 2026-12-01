@@ -11,17 +11,23 @@
 //! takes it to stop it, withdraw it and reap its root (OWL-681). A tree kept
 //! live past its run's end had every later stop of the process, and its
 //! sentinel at a hard kill, signal a group id its reaped root had freed.
+//!
+//! Nothing else reaps the root either (OWL-685): a harness's driver, and the
+//! gate's wait for its command, get it as a [`RunRoot`], which tells its
+//! exit and status without reaping it, so the group id stays the run's until
+//! the tree is withdrawn.
 
 use std::io;
 use std::path::Path;
-use std::process::{Child, Command};
+use std::process::{Child, Command, ExitStatus};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use owlshift_platform::process::{AtCheckedStop, ProcessTree};
+use owlshift_adapters::harness::{Root, Streams};
+use owlshift_platform::process::{AtCheckedStop, ExitWatch, ProcessTree};
 
 /// A run's tree, until [`Watchdog::end`] takes it.
 type Slot = Arc<Mutex<Option<ProcessTree>>>;
@@ -34,6 +40,8 @@ pub(crate) struct Watchdog {
     stopped: Arc<AtomicBool>,
     tree: Slot,
     thread: Option<JoinHandle<()>>,
+    /// The root's exit, watched from the spawn without reaping it.
+    exit: ExitWatch,
 }
 
 /// Stops a run's whole process tree from its harness's driver, before the
@@ -58,21 +66,88 @@ impl RunStop {
     }
 }
 
+/// A run's root as its harness's driver, or the gate's wait for its
+/// command, gets it (OWL-685): its standard streams, and its exit and status,
+/// told without reaping it ([`Root`]). The executor reaps it once the run's
+/// tree is stopped and withdrawn.
+///
+/// Dropping it stops nothing and joins nothing: the watch's thread ends at
+/// the root's exit, which the executor's end of the run brings about.
+#[derive(Debug)]
+pub struct RunRoot<'a> {
+    child: &'a mut Child,
+    exit: &'a ExitWatch,
+}
+
+impl<'a> RunRoot<'a> {
+    /// The root `child`, its exit watched by `exit`, started on it.
+    pub fn new(child: &'a mut Child, exit: &'a ExitWatch) -> Self {
+        Self { child, exit }
+    }
+
+    /// The root's process id.
+    pub fn id(&self) -> u32 {
+        self.child.id()
+    }
+
+    /// Waits for the root to exit, however long it takes: its status. The
+    /// root stays unreaped.
+    pub fn wait(&mut self) -> io::Result<ExitStatus> {
+        self.exit.wait(self.child)
+    }
+}
+
+impl Root for RunRoot<'_> {
+    fn streams(&mut self) -> io::Result<Streams> {
+        let not_piped = || {
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "the harness child needs piped standard streams",
+            )
+        };
+        Ok(Streams {
+            stdin: self.child.stdin.take().ok_or_else(not_piped)?,
+            stdout: self.child.stdout.take().ok_or_else(not_piped)?,
+            stderr: self.child.stderr.take().ok_or_else(not_piped)?,
+        })
+    }
+
+    fn has_exited(&mut self) -> io::Result<bool> {
+        Ok(self.exit.exited_by(self.child, Instant::now())?.is_some())
+    }
+
+    fn exit_code(&mut self) -> io::Result<Option<i32>> {
+        Ok(self.wait()?.code())
+    }
+}
+
 /// Spawns `command` as the root of a process tree, and starts a watchdog
 /// that stops the whole tree `timeout` from now. A run, so a checked stop
 /// of a watch or a step stops the tree at once (OWL-161). With `left_in`,
 /// the worktree a harness run (OWL-452) or a gate or setup command
 /// (OWL-455) works in, every stop of the tree also reaches what it left
 /// there once its parent and group leader ended; `None` for a tree that
-/// works in no worktree.
+/// works in no worktree. The root's exit is watched from the start
+/// ([`Watchdog::root`]); a watch that cannot start stops and reaps the tree
+/// at once, and is the spawn's error.
 pub(crate) fn spawn(
     command: &mut Command,
     timeout: Duration,
     left_in: Option<&Path>,
 ) -> io::Result<(Child, Watchdog)> {
-    let (child, tree) = match left_in {
+    let (mut child, tree) = match left_in {
         Some(worktree) => ProcessTree::spawn_in(command, AtCheckedStop::Stopped, worktree)?,
         None => ProcessTree::spawn_for(command, AtCheckedStop::Stopped)?,
+    };
+    let exit = match ExitWatch::start(&child) {
+        Ok(exit) => exit,
+        Err(error) => {
+            // Best effort: the error to report is the watch's.
+            let _ = tree.kill();
+            let _ = child.kill();
+            let _ = tree.reap(&mut child);
+            return Err(error);
+        }
     };
     let tree = Arc::new(Mutex::new(Some(tree)));
     let (cancel, cancelled) = mpsc::channel::<()>();
@@ -96,6 +171,7 @@ pub(crate) fn spawn(
         stopped: Arc::new(AtomicBool::new(false)),
         tree,
         thread: Some(thread),
+        exit,
     };
     Ok((child, watchdog))
 }
@@ -109,10 +185,17 @@ impl Watchdog {
         }
     }
 
+    /// The run's root `child`, the one this watch's tree was spawned with,
+    /// as its driver or the gate's wait gets it: never reaped
+    /// ([`RunRoot`]).
+    pub(crate) fn root<'a>(&'a self, child: &'a mut Child) -> RunRoot<'a> {
+        RunRoot::new(child, &self.exit)
+    }
+
     /// Ends the run, its root `child`: ends the watch, stops every process
-    /// of the tree and the root, withdraws the tree, then reaps the root
-    /// (OWL-681), in the order [`ProcessTree::reap`] keeps; the root's
-    /// status stays in `child`. Whether the deadline passed and the tree
+    /// of the tree and the root, waits for the root's exit, withdraws the
+    /// tree, then reaps the root (OWL-681), in the order
+    /// [`ProcessTree::reap`] keeps; the root's status stays in `child`. Whether the deadline passed and the tree
     /// was stopped for it. A run its driver stopped with
     /// [`Watchdog::run_stop`]'s handle did not time out, whichever stop came
     /// first: the driver stops a run for a reason of its own, such as a
@@ -120,11 +203,12 @@ impl Watchdog {
     /// deadline (OWL-319).
     ///
     /// The watch's thread is waited for first, with the stop it may be
-    /// making at the deadline. A root that its harness's driver reaped
-    /// already freed its pid, the group's id, before this stop: the group's
-    /// remaining processes keep that id theirs, and once none is left a stop
-    /// could reach another group, the window runtime and operations accepts
-    /// (item 2, OWL-681).
+    /// making at the deadline. Until the reap here, the root, which nothing
+    /// else reaps ([`RunRoot`], OWL-685), keeps its pid, the group's id, the
+    /// run's: every stop before it, this one included, reaches the run's
+    /// own group. The wait for the root's exit before the reap lets the
+    /// exit's watch end before the pid is freed, so it never waits on
+    /// another process given that pid.
     pub(crate) fn end(mut self, child: &mut Child) -> bool {
         self.cancel.take();
         if let Some(thread) = self.thread.take() {
@@ -138,6 +222,7 @@ impl Watchdog {
             // through `child`, and its end is the caller's to judge.
             let _ = tree.kill();
             let _ = child.kill();
+            let _ = self.exit.wait(child);
             let _ = tree.reap(child);
         }
         timed_out
@@ -182,8 +267,8 @@ mod tests {
         }
     }
 
-    /// OWL-681: a run that ended, its root reaped first as its harness's
-    /// driver reaps it, leaves no tree that a stop it handed out, or any
+    /// OWL-681: a run that ended, its root waited for as its harness's
+    /// driver waits for it, leaves no tree that a stop it handed out, or any
     /// stop of the process, could reach: `end` took it from the watch and
     /// withdrew it through `ProcessTree::reap`, whose drop withdraws it
     /// (`signals`' `a_tree_is_registered_until_its_handle_is_dropped`).
@@ -191,12 +276,62 @@ mod tests {
     fn a_run_ended_leaves_no_tree_to_stop() {
         let (mut child, watchdog) = spawn(&mut quick(), Duration::from_secs(120), None).unwrap();
         let stop = watchdog.run_stop();
-        assert!(child.wait().unwrap().success());
+        assert!(watchdog.root(&mut child).wait().unwrap().success());
         assert!(!watchdog.end(&mut child));
         assert!(lock(&stop.tree).is_none());
         // Nothing left to stop, and nothing kept.
         stop.stop();
         assert!(lock(&stop.tree).is_none());
         assert_eq!(Arc::strong_count(&stop.tree), 1);
+    }
+
+    /// OWL-685: the root a driver waited for stays unreaped, its pid the
+    /// group's id, until the end: a stop after the root's exit still reaches
+    /// what the run left in its group, and `end` then withdraws the tree and
+    /// reaps the root. The withdrawal before the reap is
+    /// `ProcessTree::reap`'s own order.
+    #[cfg(unix)]
+    #[test]
+    fn a_root_waited_for_stays_unreaped_until_the_end() {
+        use std::io::Read;
+        use std::process::Stdio;
+
+        // The root exits at once, leaving a member of its group that holds
+        // its output open.
+        let mut command = Command::new("sh");
+        command
+            .args(["-c", "sleep 600 & exit 0"])
+            .stdout(Stdio::piped());
+        let (mut child, watchdog) = spawn(&mut command, Duration::from_secs(120), None).unwrap();
+        let stop = watchdog.run_stop();
+        let mut output = child.stdout.take().unwrap();
+        let (closed, output_closed) = mpsc::channel();
+        thread::spawn(move || {
+            let _ = output.read_to_end(&mut Vec::new());
+            let _ = closed.send(());
+        });
+        // Whether a watch started now still finds the root: only an
+        // unreaped root is found.
+        let unreaped = |child: &Child| {
+            let deadline = Instant::now() + Duration::from_secs(10);
+            ExitWatch::start(child).and_then(|watch| watch.exited_by(child, deadline))
+        };
+
+        assert!(watchdog.root(&mut child).wait().unwrap().success());
+        assert!(unreaped(&child).unwrap().is_some(), "reaped by the wait");
+        assert!(
+            output_closed
+                .recv_timeout(Duration::from_millis(200))
+                .is_err(),
+            "the group's member holds the output"
+        );
+        stop.stop();
+        output_closed
+            .recv_timeout(Duration::from_secs(10))
+            .expect("the stop reached the group's member");
+        assert!(unreaped(&child).unwrap().is_some(), "reaped by the stop");
+        assert!(!watchdog.end(&mut child));
+        assert!(lock(&stop.tree).is_none());
+        assert!(unreaped(&child).is_err(), "not reaped at the end");
     }
 }

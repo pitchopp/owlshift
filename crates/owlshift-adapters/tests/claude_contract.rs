@@ -24,6 +24,10 @@ use std::process::{Command, Stdio};
 use std::time::Instant;
 
 use jiff::Timestamp;
+#[path = "support/root.rs"]
+mod root;
+use root::Reaped;
+
 use owlshift_adapters::harness::claude::{
     Billing, CommandError, EXIT_GRACE, Effort, Failure, Outcome, RateLimitStatus, Request, Run,
     Transcript, command, drive,
@@ -1028,7 +1032,10 @@ fn drive_sends_the_prompt_and_streams_the_output() {
     let prompt = "x".repeat(300 * 1024);
     let mut child = helper("helper_replay", 0).spawn().unwrap();
     let mut logged = Vec::new();
-    let run = drive(&mut child, &prompt, |line| logged.extend_from_slice(line)).unwrap();
+    let run = drive(&mut Reaped(&mut child), &prompt, |line| {
+        logged.extend_from_slice(line)
+    })
+    .unwrap();
     assert_eq!(
         run.outcome,
         Outcome::Completed {
@@ -1048,7 +1055,7 @@ fn drive_sends_the_prompt_and_streams_the_output() {
     );
 
     let mut child = helper("helper_replay", 1).spawn().unwrap();
-    let run = drive(&mut child, "hi", |_| {}).unwrap();
+    let run = drive(&mut Reaped(&mut child), "hi", |_| {}).unwrap();
     assert!(matches!(
         run.outcome,
         Outcome::Failed(Failure::Error {
@@ -1068,7 +1075,7 @@ fn drive_does_not_wait_for_a_process_holding_the_output_open() {
         .env(RELEASE, &release.0)
         .spawn()
         .unwrap();
-    let run = drive(&mut child, "hi", |_| {}).unwrap();
+    let run = drive(&mut Reaped(&mut child), "hi", |_| {}).unwrap();
     assert!(
         matches!(run.outcome, Outcome::Completed { .. }),
         "{:?}",

@@ -382,8 +382,8 @@ pub fn run_command(
     // group id on Unix, cannot be reused, so stopping the tree never signals
     // another process.
     match ExitWatch::start(&child).and_then(|watch| watch.exited_by(&child, deadline)) {
-        Ok(true) => {}
-        Ok(false) => {
+        Ok(Some(_)) => {}
+        Ok(None) => {
             stop(child, tree);
             return Err(RunError::TimedOut);
         }
@@ -638,16 +638,79 @@ mod tests {
 
     /// What keeps a reaped pid from being signalled: the watch reports the
     /// root's exit and leaves it unreaped, its pid still its own.
+    ///
+    /// With its status (OWL-685): an exit code, or the signal that ended
+    /// it, given again on every later call, the reap's own status the same.
     #[cfg(unix)]
     #[test]
     fn the_exit_watch_leaves_the_root_unreaped() {
-        let (mut child, tree) = ProcessTree::spawn(&mut Command::new("true")).unwrap();
+        use std::os::unix::process::ExitStatusExt;
+
+        for (line, code, signal) in [
+            ("true", Some(0), None),
+            ("exit 3", Some(3), None),
+            ("kill -KILL $$", None, Some(9)),
+        ] {
+            let (mut child, tree) =
+                ProcessTree::spawn(Command::new("sh").args(["-c", line])).unwrap();
+            let watch = ExitWatch::start(&child).unwrap();
+            let deadline = Instant::now() + Duration::from_secs(5);
+            let status = watch.exited_by(&child, deadline).unwrap().unwrap();
+            assert_eq!((status.code(), status.signal()), (code, signal), "{line}");
+            let pid = child.id();
+            assert!(state(pid).starts_with('Z'), "{line}: {}", state(pid));
+            assert_eq!(
+                watch.exited_by(&child, Instant::now()).unwrap(),
+                Some(status)
+            );
+            assert_eq!(watch.wait(&child).unwrap(), status, "{line}");
+            assert_eq!(tree.reap(&mut child).unwrap(), status, "{line}");
+        }
+    }
+
+    /// A root a signal stopped, as a stop of its tree freezes it before its
+    /// kill, has not exited: macOS reports it to `waitid` all the same
+    /// (OWL-685). Its kill is its exit.
+    #[cfg(unix)]
+    #[test]
+    fn a_stopped_root_has_not_exited() {
+        use rustix::process::{Pid, Signal, kill_process_group};
+        use std::os::unix::process::ExitStatusExt;
+
+        let (mut child, tree) = ProcessTree::spawn(Command::new("sleep").arg("30")).unwrap();
         let watch = ExitWatch::start(&child).unwrap();
-        let deadline = Instant::now() + Duration::from_secs(5);
-        assert!(watch.exited_by(&child, deadline).unwrap());
-        let pid = child.id();
-        assert!(state(pid).starts_with('Z'), "{}", state(pid));
-        assert!(tree.reap(&mut child).unwrap().success());
+        kill_process_group(Pid::from_child(&child), Signal::STOP).unwrap();
+        let soon = Instant::now() + Duration::from_millis(300);
+        assert_eq!(watch.exited_by(&child, soon).unwrap(), None);
+        tree.kill().unwrap();
+        let status = watch.wait(&child).unwrap();
+        assert_eq!(status.signal(), Some(9));
+        assert_eq!(tree.reap(&mut child).unwrap(), status);
+    }
+
+    /// The watch gives the root's exit code on every platform (OWL-685),
+    /// and nothing while it runs.
+    #[test]
+    fn the_exit_watch_gives_the_exit_code() {
+        let mut command = if cfg!(windows) {
+            let mut command = Command::new("cmd");
+            command.args(["/C", "exit 3"]);
+            command
+        } else {
+            let mut command = Command::new("sh");
+            command.args(["-c", "read line; exit 3"]);
+            command
+        };
+        command.stdin(Stdio::piped());
+        let (mut child, tree) = ProcessTree::spawn(&mut command).unwrap();
+        let watch = ExitWatch::start(&child).unwrap();
+        if cfg!(unix) {
+            assert_eq!(watch.exited_by(&child, Instant::now()).unwrap(), None);
+        }
+        drop(child.stdin.take());
+        let status = watch.wait(&child).unwrap();
+        assert_eq!(status.code(), Some(3));
+        assert_eq!(tree.reap(&mut child).unwrap().code(), Some(3));
     }
 
     #[test]

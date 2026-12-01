@@ -18,6 +18,10 @@
 
 use std::path::Path;
 
+#[path = "support/root.rs"]
+mod root;
+use root::Reaped;
+
 use owlshift_adapters::harness::claude::{Billing, Effort, Outcome, Request, command, drive};
 use owlshift_adapters::harness::tested;
 use owlshift_contracts::Harness;
@@ -69,7 +73,7 @@ fn a_tiny_real_run_completes_on_the_users_login() {
         .spawn()
         .expect("`claude` is on the PATH");
     let mut lines = 0;
-    let run = drive(&mut child, prompt, |_| lines += 1).unwrap();
+    let run = drive(&mut Reaped(&mut child), prompt, |_| lines += 1).unwrap();
 
     // Checked first: a silent CLI self-update is the most likely reason any
     // assertion below would fail, and this is the one that names it instead

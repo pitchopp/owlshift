@@ -10,13 +10,16 @@
 //! Code prints the account's e-mail address and organisation.
 //!
 //! Running a role is each harness's own module: [`claude`] for Claude Code,
-//! [`codex`] for Codex, both driving their child through a shared stream
-//! reader. The versions each harness was tested with are in [`tested`].
+//! [`codex`] for Codex, both driving their run's [`Root`] through a shared
+//! stream reader, never reaping it. The versions each harness was tested
+//! with are in [`tested`].
 
 pub mod claude;
 pub mod codex;
 mod stream;
 pub mod tested;
+
+pub use stream::{Root, Streams};
 
 use std::collections::BTreeMap;
 

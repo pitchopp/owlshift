@@ -42,9 +42,10 @@ use owlshift_adapters::harness::claude::{
 use owlshift_contracts::brief::{PermissionLevel, Permissions};
 use owlshift_contracts::ids::RelativePath;
 use owlshift_platform::keychain::{Keychain, Secret};
+use owlshift_platform::process::ExitWatch;
 use owlshift_runner::agent_env::{AgentEnv, RunPaths, mcp_findings};
 use owlshift_runner::executor::harness::{CLAUDE_AGENT_ACCOUNT, ClaudeHarness, Harness};
-use owlshift_runner::executor::{HARNESS_CONFIG_DIR, HARNESS_TEMP_DIR};
+use owlshift_runner::executor::{HARNESS_CONFIG_DIR, HARNESS_TEMP_DIR, RunRoot};
 
 const MODEL: &str = "sonnet";
 
@@ -239,7 +240,8 @@ fn run_once(
     let mut child = command.spawn().expect("`claude` is on the PATH");
     drop(command);
     let mut lines: Vec<Value> = Vec::new();
-    let run = drive(&mut child, prompt, |line| {
+    let exit = ExitWatch::start(&child).unwrap();
+    let run = drive(&mut RunRoot::new(&mut child, &exit), prompt, |line| {
         if let Ok(value) = serde_json::from_slice::<Value>(line) {
             lines.push(value);
         }

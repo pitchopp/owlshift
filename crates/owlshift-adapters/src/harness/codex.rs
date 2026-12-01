@@ -4,8 +4,9 @@
 //!
 //! The split is Claude Code's ([`super::claude`]): [`command`] builds the
 //! `codex exec` invocation for a [`Request`]; the executor spawns it and
-//! hands the child to [`drive`], which sends the prompt on standard input,
-//! reads the `--json` stream and returns a [`Run`]. The executor's read-only
+//! hands its [`Root`] to [`drive`], which sends the prompt on standard
+//! input, reads the `--json` stream and returns a [`Run`], never reaping the
+//! root. The executor's read-only
 //! profile confines the run (OWL-298); the runner gives it a `CODEX_HOME` of
 //! its own and writes `result.json` from the run's last message.
 //!
@@ -21,7 +22,7 @@
 use std::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Command, Stdio};
 
 use jiff::Timestamp;
 use jiff::tz::{AmbiguousOffset, TimeZone};
@@ -31,8 +32,8 @@ use owlshift_contracts::Role;
 use owlshift_contracts::brief::{PermissionLevel, Permissions};
 use owlshift_contracts::format::RESULT_FORMAT;
 
-use super::Usage;
 use super::stream::{self, Sink};
+use super::{Root, Usage};
 
 /// How hard the model thinks: the contracts' vocabulary, mapped to Codex's
 /// own levels by [`reasoning_effort`].
@@ -317,18 +318,19 @@ pub enum Failure {
     },
 }
 
-/// Sends the prompt to a child spawned from [`command`], reads its output to
+/// Sends the prompt to a root spawned from [`command`], reads its output to
 /// the end and returns what it reported, as the Claude Code adapter's
 /// `drive` does: every byte of standard output reaches `on_line`, and it
-/// returns at most the stream's grace period after the child exits.
+/// returns at most the stream's grace period after the root exits. It never
+/// reaps the root.
 ///
 /// `stop` is called once, as soon as the stream shows its first
 /// [`COLLABORATION_ITEM`], and [`Run::stopped`] says so (OWL-319). It must
-/// stop the child's whole process tree: `codex` is a Node wrapper around a
+/// stop the root's whole process tree: `codex` is a Node wrapper around a
 /// native binary that holds the output open, and once the tree is stopped
 /// the output closes and this returns.
 pub fn drive(
-    child: &mut Child,
+    root: &mut impl Root,
     prompt: &str,
     on_line: impl FnMut(&[u8]),
     stop: impl FnOnce(),
@@ -337,7 +339,7 @@ pub fn drive(
         transcript: Transcript::default(),
         stop: Some(stop),
     };
-    let driven = stream::drive(child, prompt, on_line, &mut guarded)?;
+    let driven = stream::drive(root, prompt, on_line, &mut guarded)?;
     let stopped = guarded.stop.is_none();
     let mut run = guarded.transcript.finish(driven.exit_code, driven.stderr);
     run.stopped = stopped;

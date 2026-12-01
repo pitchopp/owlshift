@@ -17,9 +17,10 @@ use owlshift_adapters::harness::claude::{Billing, Effort, Outcome, Request, comm
 use owlshift_contracts::brief::{PermissionLevel, Permissions};
 use owlshift_contracts::ids::RelativePath;
 use owlshift_platform::keychain::Keychain;
+use owlshift_platform::process::ExitWatch;
 use owlshift_runner::agent_env::{AgentEnv, RunPaths, mcp_findings};
 use owlshift_runner::executor::harness::{CLAUDE_AGENT_ACCOUNT, ClaudeHarness, Harness};
-use owlshift_runner::executor::{HARNESS_CONFIG_DIR, HARNESS_TEMP_DIR};
+use owlshift_runner::executor::{HARNESS_CONFIG_DIR, HARNESS_TEMP_DIR, RunRoot};
 
 #[test]
 #[ignore = "live: runs `claude -p` on your token for agent runs; set OWLSHIFT_LIVE_CLAUDE=1"]
@@ -99,7 +100,13 @@ fn a_real_agent_run_keeps_the_login_and_nothing_else() {
     let mut child = command.spawn().expect("`claude` is on the PATH");
     // It holds the runner's copy of the token's pipe.
     drop(command);
-    let run = drive(&mut child, "Reply with the single word ok.", |_| {}).unwrap();
+    let exit = ExitWatch::start(&child).unwrap();
+    let run = drive(
+        &mut RunRoot::new(&mut child, &exit),
+        "Reply with the single word ok.",
+        |_| {},
+    )
+    .unwrap();
 
     // Nothing printed shows the token, even should the CLI echo it.
     let hide = |text: String| text.replace(login.token.expose(), "<redacted>");

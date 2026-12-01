@@ -19,7 +19,7 @@ use std::fmt;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command};
+use std::process::Command;
 
 use serde_json::Value;
 
@@ -31,7 +31,7 @@ use super::harness::{
     self, Harness, HarnessEnd, HarnessError, HarnessHome, HarnessRun, HarnessStatus, SandboxNeeds,
     program_folders,
 };
-use super::{MAX_RESULT_BYTES, RunLog};
+use super::{MAX_RESULT_BYTES, RunLog, RunRoot};
 use crate::agent_env::AgentEnv;
 
 /// The variable naming Codex's home folder.
@@ -139,12 +139,12 @@ impl Harness for CodexHarness {
     fn drive(
         &self,
         run: &HarnessRun<'_>,
-        child: &mut Child,
+        root: &mut RunRoot<'_>,
         log: &mut RunLog,
     ) -> io::Result<HarnessEnd> {
         let prompt = prompt_with_brief_file(&self.prompt, run.brief_file);
         let ran = codex::drive(
-            child,
+            root,
             &prompt,
             |line| log.stdout(line),
             || {
@@ -380,7 +380,7 @@ fn describe(failure: &codex::Failure) -> String {
 mod tests {
     use std::ffi::OsString;
     use std::io::Write;
-    use std::process::Stdio;
+    use std::process::{Child, Stdio};
     use std::time::{Duration, Instant};
 
     use serde_json::json;
@@ -794,7 +794,10 @@ mod tests {
         };
         let mut log = RunLog::create(dir.path()).unwrap();
         let started = Instant::now();
-        let end = harness.drive(&run, &mut reaped.1, &mut log).unwrap();
+        let watchdog = reaped.0.as_ref().unwrap();
+        let end = harness
+            .drive(&run, &mut watchdog.root(&mut reaped.1), &mut log)
+            .unwrap();
         let elapsed = started.elapsed();
 
         // The heartbeat child stopped with the tree: nothing has stopped it

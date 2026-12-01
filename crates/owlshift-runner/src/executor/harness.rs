@@ -14,7 +14,7 @@ use std::fmt;
 use std::fs;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command};
+use std::process::Command;
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -24,6 +24,7 @@ use jiff::Timestamp;
 use owlshift_adapters::harness::claude::{
     self, EXIT_GRACE, Effort, STDERR_CAP, Usage, UsageWindow,
 };
+use owlshift_adapters::harness::{Root, Streams};
 use owlshift_contracts::brief::{Brief, PermissionLevel};
 use owlshift_contracts::ids::SessionId;
 use owlshift_core::vocab::Harness as HarnessKind;
@@ -31,7 +32,7 @@ use owlshift_platform::keychain::Secret;
 use owlshift_platform::process::{find_executable_in, hand_over_on_descriptor};
 
 use super::message::last_message_result;
-use super::{BRIEF_PATH, RunLog, RunStop};
+use super::{BRIEF_PATH, RunLog, RunRoot, RunStop};
 use crate::agent_env::{AgentEnv, CredentialFinding, billing_finding, mcp_findings};
 
 /// Why a harness could not build its command; the adapter's own error type
@@ -97,15 +98,20 @@ pub trait Harness {
     /// environment with the agent's, and pipes its three standard streams.
     fn command(&self, run: &HarnessRun<'_>) -> Result<Command, HarnessError>;
 
-    /// Reads the spawned child's output to its end, passing every byte to
+    /// Reads the spawned root's output to its end, passing every byte to
     /// `log` as it comes, and says how the run ended. The executor stops the
-    /// child's process tree at the deadline, which closes its output: this
+    /// root's process tree at the deadline, which closes its output: this
     /// must then return. It may stop the tree sooner with
     /// [`HarnessRun::stop`].
+    ///
+    /// The root comes as a [`RunRoot`], which tells its exit and status but
+    /// cannot reap it (OWL-685): the executor reaps it once the tree is
+    /// stopped and withdrawn, so no stop until then signals a group id
+    /// that is no longer the run's.
     fn drive(
         &self,
         run: &HarnessRun<'_>,
-        child: &mut Child,
+        root: &mut RunRoot<'_>,
         log: &mut RunLog,
     ) -> io::Result<HarnessEnd>;
 
@@ -373,29 +379,20 @@ enum Chunk {
     Stderr(Vec<u8>),
 }
 
-/// Drives a child that needs no input: closes its standard input, logs its
-/// output as it comes and waits for it. Like the Claude Code adapter's
-/// `drive`, it returns at most `EXIT_GRACE` after the child exits, even if
-/// a process the child started still holds its output open.
-pub fn drive_plain(child: &mut Child, log: &mut RunLog) -> io::Result<PlainRun> {
-    drop(child.stdin.take());
-    let not_piped = || {
-        io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "the harness child needs piped output streams",
-        )
-    };
+/// Drives a root that needs no input: closes its standard input, logs its
+/// output as it comes and waits for it, never reaping it. Like the Claude
+/// Code adapter's `drive`, it returns at most `EXIT_GRACE` after the root
+/// exits, even if a process the root started still holds its output open.
+pub fn drive_plain(root: &mut RunRoot<'_>, log: &mut RunLog) -> io::Result<PlainRun> {
+    let Streams {
+        stdin,
+        stdout,
+        stderr: errors,
+    } = root.streams()?;
+    drop(stdin);
     let (sender, chunks) = mpsc::channel();
-    pump(
-        child.stdout.take().ok_or_else(not_piped)?,
-        sender.clone(),
-        Chunk::Stdout,
-    );
-    pump(
-        child.stderr.take().ok_or_else(not_piped)?,
-        sender,
-        Chunk::Stderr,
-    );
+    pump(stdout, sender.clone(), Chunk::Stdout);
+    pump(errors, sender, Chunk::Stderr);
 
     let mut stderr = Vec::new();
     let mut exited_at = None;
@@ -410,16 +407,15 @@ pub fn drive_plain(child: &mut Child, log: &mut RunLog) -> io::Result<PlainRun> 
             Err(RecvTimeoutError::Disconnected) => break,
             Err(RecvTimeoutError::Timeout) => {}
         }
-        if exited_at.is_none() && child.try_wait()?.is_some() {
+        if exited_at.is_none() && root.has_exited()? {
             exited_at = Some(Instant::now());
         }
         if exited_at.is_some_and(|at| at.elapsed() >= EXIT_GRACE) {
             break;
         }
     }
-    let status = child.wait()?;
     Ok(PlainRun {
-        exit_code: status.code(),
+        exit_code: root.exit_code()?,
         stderr,
     })
 }
@@ -497,7 +493,7 @@ impl Harness for ClaudeHarness {
     fn drive(
         &self,
         run: &HarnessRun<'_>,
-        child: &mut Child,
+        root: &mut RunRoot<'_>,
         log: &mut RunLog,
     ) -> io::Result<HarnessEnd> {
         let prompt = match run.session {
@@ -507,7 +503,7 @@ impl Harness for ClaudeHarness {
             Some(RunSession::Resume(_)) => resume_prompt(),
             _ => self.prompt_with(run.brief_file),
         };
-        let ran = claude::drive(child, &prompt, |line| {
+        let ran = claude::drive(root, &prompt, |line| {
             log.stdout(line);
         })?;
         log.stderr(&ran.stderr);

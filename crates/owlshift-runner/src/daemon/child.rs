@@ -190,8 +190,8 @@ impl Supervised {
                 Err(error) => Err(io::Error::new(error.kind(), error.to_string())),
             };
             match exited {
-                Ok(true) => self.ended = Some(Instant::now()),
-                Ok(false) => {}
+                Ok(Some(_)) => self.ended = Some(Instant::now()),
+                Ok(None) => {}
                 // Its end cannot be watched: stop it rather than wait
                 // without end.
                 Err(error) => watch_error = Some(error.to_string()),
