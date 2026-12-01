@@ -1175,12 +1175,14 @@ fn run_one(agent: &AgentEnv, paths: &RunPaths, line: &str, deadline: Instant, lo
             let _ = sender.send(drain(reader, &sink, &tail));
         });
     }
-    let waited = child.wait();
+    // The root's exit and status, the root left unreaped until `end` (OWL-685).
+    let waited = watchdog.root(&mut child).wait();
     // What the command left running would hold the output open, or write in
     // the worktree after the checks; the tree stops it, what it left in the
     // worktree included. Best effort, as for the harness. The tree is
-    // withdrawn then, before the wait for the output, so no stop meanwhile
-    // signals the group id its reaped root freed (OWL-681).
+    // withdrawn then, before the root is reaped and before the wait for the
+    // output, so no stop meanwhile signals the group id the reap freed
+    // (OWL-681, OWL-685).
     let timed_out = watchdog.end(&mut child);
     let wait_for = deadline
         .saturating_duration_since(Instant::now())

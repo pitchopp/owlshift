@@ -11,7 +11,7 @@
 use std::fs;
 use std::io;
 use std::path::PathBuf;
-use std::process::{Child, Command};
+use std::process::Command;
 use std::time::Duration;
 
 use tempfile::TempDir;
@@ -28,7 +28,7 @@ use owlshift_runner::agent_env::AgentEnv;
 use owlshift_runner::executor::harness::drive_plain;
 use owlshift_runner::executor::{
     Executor, ExecutorError, Git, Harness, HarnessEnd, HarnessError, HarnessLogin, HarnessRun,
-    HarnessStatus, RunLog, RunReport, RunSpec, SandboxNeeds,
+    HarnessStatus, RunLog, RunReport, RunRoot, RunSpec, SandboxNeeds,
 };
 use owlshift_testkit::git::{GitEnv, seed};
 
@@ -74,10 +74,10 @@ impl Harness for Script {
     fn drive(
         &self,
         _run: &HarnessRun<'_>,
-        child: &mut Child,
+        root: &mut RunRoot<'_>,
         log: &mut RunLog,
     ) -> io::Result<HarnessEnd> {
-        let run = drive_plain(child, log)?;
+        let run = drive_plain(root, log)?;
         Ok(HarnessEnd::new(run.exit_code, HarnessStatus::Completed))
     }
 }

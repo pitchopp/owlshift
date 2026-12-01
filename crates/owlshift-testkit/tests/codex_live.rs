@@ -42,9 +42,12 @@ use owlshift_contracts::format::{Format, strip_role_front_matter};
 use owlshift_contracts::ids::{RelativePath, TicketId};
 use owlshift_contracts::result::Status;
 use owlshift_contracts::review::Mandate;
+use owlshift_platform::process::ExitWatch;
 use owlshift_runner::agent_env::AgentEnv;
 use owlshift_runner::executor::codex::{codex_login_kept, user_login};
-use owlshift_runner::executor::{CodexHarness, Executor, Git, Outcome, RunReport, RunSpec};
+use owlshift_runner::executor::{
+    CodexHarness, Executor, Git, Outcome, RunReport, RunRoot, RunSpec,
+};
 use owlshift_runner::roles::VERIFY_ROLE;
 use owlshift_testkit::git::{GitEnv, seed};
 
@@ -238,8 +241,9 @@ impl Live {
         let mut stdout = Vec::new();
         // No stop at a collaboration call: the live checks watch whole runs
         // (OWL-317, OWL-320).
+        let exit = ExitWatch::start(&child).unwrap();
         let run = codex::drive(
-            &mut child,
+            &mut RunRoot::new(&mut child, &exit),
             prompt,
             |line| {
                 stdout.extend_from_slice(line.strip_suffix(b"\n").unwrap_or(line));
@@ -250,6 +254,8 @@ impl Live {
         .unwrap();
         let _ = ended.send(());
         watchdog.join().unwrap();
+        // Reaped here, the run having ended: no process tree to withdraw.
+        let _ = child.wait();
         let logs = Logs {
             stdout: files.join("stdout.log"),
             stderr: files.join("stderr.log"),

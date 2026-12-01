@@ -14,7 +14,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command};
+use std::process::Command;
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -31,7 +31,7 @@ use owlshift_runner::agent_env::AgentEnv;
 use owlshift_runner::executor::harness::{CLAUDE_AGENT_ACCOUNT, ClaudeHarness};
 use owlshift_runner::executor::{
     Executor, Git, Harness, HarnessEnd, HarnessError, HarnessRun, Outcome, REDACTED, ResumeFrom,
-    RunLog, RunReport, RunSpec, SandboxNeeds, SessionPlan, Violation,
+    RunLog, RunReport, RunRoot, RunSpec, SandboxNeeds, SessionPlan, Violation,
 };
 use owlshift_testkit::git::{GitEnv, seed};
 use serde_json::Value;
@@ -1109,10 +1109,10 @@ impl<H: Harness> Harness for Kept<H> {
     fn drive(
         &self,
         run: &HarnessRun<'_>,
-        child: &mut Child,
+        root: &mut RunRoot<'_>,
         log: &mut RunLog,
     ) -> io::Result<HarnessEnd> {
-        self.inner.drive(run, child, log)
+        self.inner.drive(run, root, log)
     }
 
     fn sandbox_needs(&self, agent: &AgentEnv) -> Result<SandboxNeeds, HarnessError> {

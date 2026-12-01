@@ -126,16 +126,21 @@ mod imp {
     use super::{AtCheckedStop, ProcessTree};
     use rustix::io::Errno;
     use rustix::process::{
-        Pid, Signal, WaitId, WaitIdOptions, kill_process, kill_process_group, waitid,
+        Pid, Signal, WaitId, WaitIdOptions, WaitIdStatus, kill_process, kill_process_group, waitid,
     };
+    use std::cell::OnceCell;
     use std::io;
-    use std::os::unix::process::CommandExt;
+    use std::os::unix::process::{CommandExt, ExitStatusExt};
     use std::path::Path;
-    use std::process::{Child, Command};
+    use std::process::{Child, Command, ExitStatus};
     use std::sync::Arc;
     use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
     use std::thread;
-    use std::time::Instant;
+    use std::time::{Duration, Instant};
+
+    /// How long the watch of a root's exit waits before it asks again about
+    /// a root reported stopped or continued ([`ExitWatch`]).
+    const STOPPED_POLL: Duration = Duration::from_millis(10);
 
     pub(super) fn spawn(
         command: &mut Command,
@@ -183,16 +188,29 @@ mod imp {
         kill_group(&tree.stopper)
     }
 
-    /// Tells when the root of a tree exits, without reaping it.
+    /// Tells when the root of a tree exits, and its exit status, without
+    /// reaping it.
     ///
     /// A thread blocks in `waitid` with `WNOWAIT`, which leaves the root a
     /// zombie: its pid, the tree's group id, stays reserved until the caller
     /// reaps it through its [`Child`], so stopping the tree after the root
-    /// exited never signals a reused pid. `waitid` with `WEXITED | WNOWAIT`
-    /// was checked on 2026-10-15 on Linux 6.18; macOS by the CI leg running
-    /// the tests of `process`.
+    /// exited never signals a reused pid. The status is read from the
+    /// answer's `siginfo`. `waitid` with `WEXITED | WNOWAIT` was checked on
+    /// 2026-10-15 on Linux 6.18, and the status it reports, an exit code or
+    /// a signal, with the root left a zombie, on 2026-11-30 on macOS 26.6.2
+    /// (OWL-685); Linux's status by the CI leg running the tests of
+    /// `process`.
+    ///
+    /// The thread ends when the root exits, or when it is reaped: a caller
+    /// that reaps the root waits for the answer first ([`ExitWatch::wait`]),
+    /// so the thread is never left waiting on a pid the reap freed.
     #[derive(Debug)]
-    pub struct ExitWatch(Receiver<io::Result<()>>);
+    pub struct ExitWatch {
+        answer: Receiver<io::Result<ExitStatus>>,
+        /// The answer once received: the status, or the error's kind and
+        /// text, given again on every later call.
+        kept: OnceCell<Result<ExitStatus, (io::ErrorKind, String)>>,
+    }
 
     impl ExitWatch {
         /// Starts watching `child`, a root not reaped yet.
@@ -205,34 +223,97 @@ mod imp {
                     let exit = WaitIdOptions::EXITED | WaitIdOptions::NOWAIT;
                     let outcome = loop {
                         match waitid(WaitId::Pid(pid), exit) {
-                            // Without `WNOHANG`, it returns only once the
-                            // child has exited.
-                            Ok(_) => break Ok(()),
+                            // Without `WNOHANG`, it returns once the child
+                            // has exited, with its status.
+                            Ok(Some(status))
+                                if status.exited() || status.killed() || status.dumped() =>
+                            {
+                                break exit_status(&status);
+                            }
+                            // macOS also reports a stopped or continued
+                            // child, such as a root a stop of its tree froze
+                            // before its kill, though `WSTOPPED` and
+                            // `WCONTINUED` are not asked, and again at once
+                            // on every call while it stays so (checked on
+                            // 2026-12-01 on macOS 26.6.2, OWL-685): look
+                            // again a moment later.
+                            Ok(Some(_)) => thread::sleep(STOPPED_POLL),
+                            Ok(None) => {
+                                break Err(io::Error::other("waitid gave no status"));
+                            }
                             Err(Errno::INTR) => {}
                             Err(error) => break Err(error.into()),
                         }
                     };
-                    // The receiver is gone when the run timed out.
+                    // The receiver is gone when the caller stopped watching.
                     let _ = sender.send(outcome);
                 })?;
-            Ok(Self(receiver))
+            Ok(Self {
+                answer: receiver,
+                kept: OnceCell::new(),
+            })
         }
 
-        /// Waits until the root exits, `true`, or the deadline passes,
-        /// `false`. The `true` is given once: the answer is consumed.
-        pub fn exited_by(&self, _child: &Child, deadline: Instant) -> io::Result<bool> {
-            match self
-                .0
-                .recv_timeout(deadline.saturating_duration_since(Instant::now()))
-            {
-                Ok(outcome) => outcome.map(|()| true),
-                Err(RecvTimeoutError::Timeout) => Ok(false),
-                // Only if the thread panicked.
-                Err(RecvTimeoutError::Disconnected) => Err(io::Error::other(
-                    "the thread watching the program ended without an answer",
-                )),
+        /// Waits until the root exits, its status, or the deadline passes,
+        /// `None`. Once given, the answer is given again on every call.
+        pub fn exited_by(
+            &self,
+            _child: &Child,
+            deadline: Instant,
+        ) -> io::Result<Option<ExitStatus>> {
+            if self.kept.get().is_none() {
+                match self
+                    .answer
+                    .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+                {
+                    Ok(outcome) => self.keep(outcome),
+                    Err(RecvTimeoutError::Timeout) => return Ok(None),
+                    // Only if the thread panicked.
+                    Err(RecvTimeoutError::Disconnected) => self.keep(Err(io::Error::other(
+                        "the thread watching the program ended without an answer",
+                    ))),
+                }
+            }
+            self.answer().map(Some)
+        }
+
+        /// Waits until the root exits, however long it takes: its status.
+        pub fn wait(&self, _child: &Child) -> io::Result<ExitStatus> {
+            if self.kept.get().is_none() {
+                let outcome = self.answer.recv().unwrap_or_else(|_| {
+                    Err(io::Error::other(
+                        "the thread watching the program ended without an answer",
+                    ))
+                });
+                self.keep(outcome);
+            }
+            self.answer()
+        }
+
+        fn keep(&self, outcome: io::Result<ExitStatus>) {
+            let _ = self
+                .kept
+                .set(outcome.map_err(|error| (error.kind(), error.to_string())));
+        }
+
+        fn answer(&self) -> io::Result<ExitStatus> {
+            match self.kept.get().expect("the answer is kept") {
+                Ok(status) => Ok(*status),
+                Err((kind, text)) => Err(io::Error::new(*kind, text.clone())),
             }
         }
+    }
+
+    /// The status `waitid` reported, as `waitpid` encodes it: an exit code
+    /// in the second byte, or the signal that ended the process.
+    fn exit_status(status: &WaitIdStatus) -> io::Result<ExitStatus> {
+        let raw = match (status.exit_status(), status.terminating_signal()) {
+            (Some(code), _) => (code & 0xff) << 8,
+            (None, Some(signal)) if status.dumped() => signal | 0x80,
+            (None, Some(signal)) => signal,
+            (None, None) => return Err(io::Error::other("waitid reported no exit")),
+        };
+        Ok(ExitStatus::from_raw(raw))
     }
 
     /// Sends `SIGKILL` to the group, and first to what left it (OWL-451):
@@ -246,8 +327,9 @@ mod imp {
     /// those alone, never from the group's id.
     ///
     /// The group id stays reserved while the root is unreaped or any member
-    /// is alive: [`run_command`] reaps the root only after the tree is
-    /// withdrawn ([`ProcessTree::reap`]), and [`ExitWatch`] never reaps.
+    /// is alive: [`run_command`], as the runner's harness runs and gate
+    /// commands (OWL-685), reaps the root only after the tree is withdrawn
+    /// ([`ProcessTree::reap`]), and [`ExitWatch`] never reaps.
     /// Once the root is reaped and the group is empty, the number could in
     /// theory be reused by an unrelated group after the pid space wraps
     /// around; callers stop a tree while its run is still theirs, and the
@@ -309,11 +391,11 @@ mod imp {
     use super::{AtCheckedStop, ProcessTree};
     use std::io;
     use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
-    use std::os::windows::process::CommandExt;
-    use std::process::{Child, Command};
+    use std::os::windows::process::{CommandExt, ExitStatusExt};
+    use std::process::{Child, Command, ExitStatus};
     use std::ptr;
     use std::sync::Arc;
-    use std::time::Instant;
+    use std::time::{Duration, Instant};
     use windows_sys::Win32::Foundation::{
         INVALID_HANDLE_VALUE, WAIT_FAILED, WAIT_OBJECT_0, WAIT_TIMEOUT,
     };
@@ -324,8 +406,8 @@ mod imp {
         AssignProcessToJobObject, CreateJobObjectW, TerminateJobObject,
     };
     use windows_sys::Win32::System::Threading::{
-        CREATE_SUSPENDED, INFINITE, OpenThread, ResumeThread, THREAD_SUSPEND_RESUME,
-        WaitForSingleObject,
+        CREATE_SUSPENDED, GetExitCodeProcess, INFINITE, OpenThread, ResumeThread,
+        THREAD_SUSPEND_RESUME, WaitForSingleObject,
     };
 
     /// The exit code the processes of a stopped tree get, as with
@@ -424,10 +506,12 @@ mod imp {
         terminate_job(&tree.job)
     }
 
-    /// Tells when the root of a tree exits, without reaping it: a wait with a
-    /// timeout on the root's process handle, so no thread is needed. Nothing
-    /// here signals a pid: the tree is stopped through its job handle, the
-    /// root through its process handle, which keeps the process object.
+    /// Tells when the root of a tree exits, and its exit code, without
+    /// reaping it: a wait with a timeout on the root's process handle, so no
+    /// thread is needed. Nothing here signals a pid: the tree is stopped
+    /// through its job handle, the root through its process handle, which
+    /// keeps the process object. The `child` given to each call is the one
+    /// the watch was started on.
     #[derive(Debug)]
     pub struct ExitWatch;
 
@@ -437,9 +521,13 @@ mod imp {
             Ok(Self)
         }
 
-        /// Waits until the root exits, `true`, or the deadline passes,
-        /// `false`.
-        pub fn exited_by(&self, child: &Child, deadline: Instant) -> io::Result<bool> {
+        /// Waits until the root exits, its status, or the deadline passes,
+        /// `None`.
+        pub fn exited_by(
+            &self,
+            child: &Child,
+            deadline: Instant,
+        ) -> io::Result<Option<ExitStatus>> {
             loop {
                 let left = deadline.saturating_duration_since(Instant::now());
                 // Whole milliseconds, rounded up, short of `INFINITE`.
@@ -448,16 +536,37 @@ mod imp {
                     .min(INFINITE - 1);
                 // SAFETY: the child's handle is open while it is borrowed.
                 match unsafe { WaitForSingleObject(child.as_raw_handle(), millis) } {
-                    WAIT_OBJECT_0 => return Ok(true),
+                    WAIT_OBJECT_0 => return exit_code(child).map(Some),
                     // The timer may fire a tick early, or the deadline was
                     // too far for one wait: check it again.
-                    WAIT_TIMEOUT if Instant::now() >= deadline => return Ok(false),
+                    WAIT_TIMEOUT if Instant::now() >= deadline => return Ok(None),
                     WAIT_TIMEOUT => {}
                     WAIT_FAILED => return Err(io::Error::last_os_error()),
                     other => return Err(io::Error::other(format!("wait returned {other}"))),
                 }
             }
         }
+
+        /// Waits until the root exits, however long it takes: its status.
+        pub fn wait(&self, child: &Child) -> io::Result<ExitStatus> {
+            loop {
+                let deadline = Instant::now() + Duration::from_secs(3600);
+                if let Some(status) = self.exited_by(child, deadline)? {
+                    return Ok(status);
+                }
+            }
+        }
+    }
+
+    /// The exit code of `child`, which has exited.
+    fn exit_code(child: &Child) -> io::Result<ExitStatus> {
+        let mut code = 0u32;
+        // SAFETY: the child's handle is open while it is borrowed, and `code`
+        // is a live local.
+        if unsafe { GetExitCodeProcess(child.as_raw_handle(), &mut code) } == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(ExitStatus::from_raw(code))
     }
 
     /// Stops every process in the job.

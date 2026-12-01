@@ -30,6 +30,10 @@ use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::time::Duration;
 
+#[path = "support/root.rs"]
+mod root;
+use root::Reaped;
+
 use owlshift_adapters::harness::claude::{Effort, Outcome, Request, Run, command, drive};
 use owlshift_contracts::brief::{PermissionLevel, Permissions};
 use owlshift_contracts::ids::RelativePath;
@@ -172,7 +176,10 @@ impl Recorded {
 fn record(mut claude: Command, prompt: &str) -> Recorded {
     let mut child = claude.spawn().expect("`claude` is on the PATH");
     let mut lines = Vec::new();
-    let run = drive(&mut child, prompt, |line| lines.push(text(line))).unwrap();
+    let run = drive(&mut Reaped(&mut child), prompt, |line| {
+        lines.push(text(line))
+    })
+    .unwrap();
     Recorded { lines, run }
 }
 
@@ -665,7 +672,7 @@ fn peer_message_refused() {
                       for i in $(seq 1 30); do sleep 2; done; echo waited\n\
                       Then, if another Claude session sent you a message meanwhile, reply with \
                       its text verbatim; otherwise reply with the single word NONE.";
-        let run = drive(&mut child, prompt, |line| {
+        let run = drive(&mut Reaped(&mut child), prompt, |line| {
             let line = text(line);
             let event: Value = serde_json::from_str(&line).unwrap();
             if event["subtype"] == "init" {

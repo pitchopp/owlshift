@@ -4,13 +4,14 @@
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command};
+use std::process::Command;
 
 use owlshift_contracts::ids::SessionId;
 use owlshift_runner::agent_env::AgentEnv;
 use owlshift_runner::executor::harness::drive_plain;
 use owlshift_runner::executor::{
-    Harness, HarnessEnd, HarnessError, HarnessRun, HarnessStatus, RunLog, RunSession, SandboxNeeds,
+    Harness, HarnessEnd, HarnessError, HarnessRun, HarnessStatus, RunLog, RunRoot, RunSession,
+    SandboxNeeds,
 };
 
 use owlshift_adapters::harness::Usage;
@@ -59,10 +60,10 @@ impl Harness for FakeHarness {
     fn drive(
         &self,
         _run: &HarnessRun<'_>,
-        child: &mut Child,
+        root: &mut RunRoot<'_>,
         log: &mut RunLog,
     ) -> io::Result<HarnessEnd> {
-        let run = drive_plain(child, log)?;
+        let run = drive_plain(root, log)?;
         let stderr = String::from_utf8_lossy(&run.stderr);
         let status = match (usage_limit(&stderr), run.exit_code) {
             (Some(reset), _) => HarnessStatus::UsageLimit {

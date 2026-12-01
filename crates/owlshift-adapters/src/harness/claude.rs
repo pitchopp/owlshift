@@ -3,11 +3,11 @@
 //!
 //! The work is split along the executor's boundary. [`command`] builds the
 //! `claude` invocation for a [`Request`]; the executor spawns it, in a process
-//! group or Job Object of its own, and hands the child to [`drive`], which
-//! sends the prompt, reads the `stream-json` output and returns a [`Run`].
-//! Stopping a run, timeouts and the per-run log file stay with the executor:
-//! it stops a run by stopping the child's process group, which ends
-//! [`drive`] too.
+//! group or Job Object of its own, and hands its [`Root`] to [`drive`],
+//! which sends the prompt, reads the `stream-json` output and returns a
+//! [`Run`], never reaping the root. Stopping a run, timeouts, the reap and
+//! the per-run log file stay with the executor: it stops a run by stopping
+//! the root's process group, which ends [`drive`] too.
 //!
 //! This adapter sets no variable. The executor gives the child the agent
 //! environment of `owlshift_core::agent_env`, which carries no tracker, forge
@@ -29,7 +29,7 @@
 use std::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Command, Stdio};
 
 use jiff::Timestamp;
 use serde_json::Value;
@@ -38,6 +38,7 @@ use owlshift_contracts::brief::{PermissionLevel, Permissions};
 use owlshift_contracts::ids::RelativePath;
 pub use owlshift_contracts::ids::SessionId;
 
+use super::Root;
 use super::stream::{self, Sink};
 pub use super::stream::{EXIT_GRACE, LINE_CAP, STDERR_CAP};
 pub use super::{ModelUsage, Usage};
@@ -591,20 +592,19 @@ pub enum Billing {
     Unknown,
 }
 
-/// Sends the prompt to a child spawned from [`command`], reads its output to
-/// the end and returns what it reported.
+/// Sends the prompt to a root spawned from [`command`], reads its output to
+/// the end and returns what it reported, never reaping the root.
 ///
 /// Every byte of standard output reaches `on_line`, in order, one line at a
 /// time (a line longer than [`LINE_CAP`] comes in several pieces), so the
 /// executor can log the run as it goes.
 ///
-/// It returns at most [`EXIT_GRACE`] after the child exits, even if a process
-/// the child started still holds the output open. To stop a run, stop the
-/// child's process group (its id is `child.id()`, read before this call):
-/// the output then closes and this returns.
-pub fn drive(child: &mut Child, prompt: &str, on_line: impl FnMut(&[u8])) -> io::Result<Run> {
+/// It returns at most [`EXIT_GRACE`] after the root exits, even if a process
+/// the root started still holds the output open. To stop a run, stop the
+/// root's process group: the output then closes and this returns.
+pub fn drive(root: &mut impl Root, prompt: &str, on_line: impl FnMut(&[u8])) -> io::Result<Run> {
     let mut transcript = Transcript::default();
-    let driven = stream::drive(child, prompt, on_line, &mut transcript)?;
+    let driven = stream::drive(root, prompt, on_line, &mut transcript)?;
     let mut run = transcript.finish(driven.exit_code, driven.stderr);
     if !driven.prompt_delivered && matches!(run.outcome, Outcome::Completed { .. }) {
         run.outcome = Outcome::Failed(Failure::PromptNotDelivered);

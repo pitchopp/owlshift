@@ -113,7 +113,7 @@ pub use harness::{
 };
 pub(crate) use isolation::own_entry;
 pub use isolation::{Violation, check_worktree_link};
-pub use watch::RunStop;
+pub use watch::{RunRoot, RunStop};
 
 /// The directory of the run's own files, relative to the worktree.
 pub const RUN_DIR: &str = ".owlshift/run";
@@ -895,7 +895,9 @@ impl Executor {
             stop: Some(&stop),
             ..context
         };
-        let driven = harness.drive(&driving, &mut child, &mut log);
+        // The driver gets the root unreaped (OWL-685): its exit code comes
+        // from the watch of its exit, and the reap waits for `end`.
+        let driven = harness.drive(&driving, &mut watchdog.root(&mut child), &mut log);
         // Whatever the run left running is stopped before anything it wrote
         // is read, so nothing changes behind the checks, what left the
         // tree's group included while it still descends from the tree
@@ -904,8 +906,9 @@ impl Executor {
         // (OWL-452). Best effort: what the tie does not reach, such as a
         // process leading its own group or working elsewhere, is a
         // documented limit (architecture section 5, "Which processes").
-        // The tree is withdrawn there and then, so no stop during the checks
-        // and the gate signals the group id its reaped root freed (OWL-681).
+        // The tree is withdrawn there and then, before its root is reaped, so
+        // no stop during the checks and the gate, nor before them, signals
+        // the group id the reap freed (OWL-681, OWL-685).
         // False when the driver stopped the run itself, even past the
         // deadline: its harness's end says why (OWL-319).
         let timed_out = watchdog.end(&mut child);

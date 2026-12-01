@@ -7,11 +7,16 @@
 //! error, and returns at most [`EXIT_GRACE`] after the child exits. Each
 //! adapter reads the lines with its own transcript and judges the run.
 //!
+//! A driver holds its run's root as a [`Root`], which it cannot reap
+//! (OWL-685): the executor reaps it once it has stopped the run's process
+//! tree and withdrawn it, so no stop meanwhile signals a group id the
+//! root's reap freed.
+//!
 //! The runner's `drive_plain` stays apart: it sends no prompt and logs raw
 //! bytes rather than lines.
 
 use std::io::{self, BufRead, BufReader, Read, Write};
-use std::process::Child;
+use std::process::{ChildStderr, ChildStdin, ChildStdout};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread;
 use std::time::Duration;
@@ -33,6 +38,34 @@ pub const EXIT_GRACE: Duration = Duration::from_secs(2);
 
 const POLL: Duration = Duration::from_millis(20);
 
+/// A harness run's root as its driver holds it (OWL-685): its three piped
+/// standard streams, and its exit, told without reaping it.
+///
+/// A driver never reaps its root, and this gives it no way to: the executor
+/// reaps it once it has stopped the run's process tree and withdrawn it, so
+/// that the root's pid, the tree's group id on Unix, stays the run's until
+/// no stop can reach the tree any more.
+pub trait Root {
+    /// The root's standard streams, taken once: an error when they were
+    /// taken already or are not piped.
+    fn streams(&mut self) -> io::Result<Streams>;
+
+    /// Whether the root has exited, without waiting for it or reaping it.
+    fn has_exited(&mut self) -> io::Result<bool>;
+
+    /// Waits for the root to exit, without reaping it: its exit code,
+    /// `None` when a signal ended it.
+    fn exit_code(&mut self) -> io::Result<Option<i32>>;
+}
+
+/// A root's three standard streams ([`Root::streams`]).
+#[derive(Debug)]
+pub struct Streams {
+    pub stdin: ChildStdin,
+    pub stdout: ChildStdout,
+    pub stderr: ChildStderr,
+}
+
 /// Where [`drive`] puts the lines of standard output.
 pub(crate) trait Sink {
     /// One whole line, with its newline when it had one.
@@ -53,58 +86,31 @@ pub(crate) struct Driven {
     pub prompt_delivered: bool,
 }
 
-/// Sends `prompt` to a child spawned with three piped streams, reads its
-/// output to the end and returns how it ended.
+/// Sends `prompt` to a root spawned with three piped streams, reads its
+/// output to the end and returns how it ended, never reaping it.
 ///
 /// Every byte of standard output reaches `on_line`, in order, one line at a
 /// time (a line longer than [`LINE_CAP`] comes in several pieces), so the
 /// executor can log the run as it goes; whole lines also reach `sink`.
 ///
-/// It returns at most [`EXIT_GRACE`] after the child exits, even if a process
-/// the child started still holds the output open. To stop a run, stop the
-/// child's process group (its id is `child.id()`, read before this call):
-/// the output then closes and this returns.
+/// It returns at most [`EXIT_GRACE`] after the root exits, even if a process
+/// the root started still holds the output open. To stop a run, stop the
+/// root's process tree: the output then closes and this returns.
 pub(crate) fn drive(
-    child: &mut Child,
+    root: &mut impl Root,
     prompt: &str,
     on_line: impl FnMut(&[u8]),
     sink: &mut impl Sink,
 ) -> io::Result<Driven> {
-    let not_piped = || {
-        io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "the harness child needs piped standard streams",
-        )
-    };
-    let stdin = child.stdin.take().ok_or_else(not_piped)?;
-    let stdout = child.stdout.take().ok_or_else(not_piped)?;
-    let stderr = child.stderr.take().ok_or_else(not_piped)?;
-
+    let Streams {
+        stdin,
+        stdout,
+        stderr,
+    } = root.streams()?;
     let prompt_sent = Incoming::new(send_prompt(stdin, prompt.as_bytes().to_vec()));
     let frames = Incoming::new(read_frames(stdout));
     let stderr = Incoming::new(read_capped(stderr));
-    drive_with(&RealTime, child, prompt_sent, frames, stderr, on_line, sink)
-}
-
-/// What [`drive`] needs of the child once its streams are taken. A trait so
-/// that a test can hand [`drive_with`] a child that has already exited.
-trait Exiting {
-    /// Whether the child has exited, without waiting for it.
-    fn has_exited(&mut self) -> io::Result<bool>;
-
-    /// Waits for the child to exit and returns its exit code, `None` when a
-    /// signal ended it.
-    fn exit_code(&mut self) -> io::Result<Option<i32>>;
-}
-
-impl Exiting for Child {
-    fn has_exited(&mut self) -> io::Result<bool> {
-        Ok(self.try_wait()?.is_some())
-    }
-
-    fn exit_code(&mut self) -> io::Result<Option<i32>> {
-        Ok(self.wait()?.code())
-    }
+    drive_with(&RealTime, root, prompt_sent, frames, stderr, on_line, sink)
 }
 
 /// [`drive`] once the prompt writer and the two readers are started.
@@ -113,7 +119,7 @@ impl Exiting for Child {
 /// the time it spends on a clock of its own, with no wall-clock bound.
 fn drive_with<C: Clock>(
     clock: &C,
-    child: &mut impl Exiting,
+    root: &mut impl Root,
     prompt_sent: Incoming<io::Result<()>>,
     frames: Incoming<Frame>,
     stderr: Incoming<Vec<u8>>,
@@ -139,14 +145,14 @@ fn drive_with<C: Clock>(
             Err(RecvTimeoutError::Disconnected) => break,
             Err(RecvTimeoutError::Timeout) => {}
         }
-        if deadline.is_none() && child.has_exited()? {
+        if deadline.is_none() && root.has_exited()? {
             deadline = Some(clock.now() + EXIT_GRACE);
         }
         if deadline.is_some_and(|deadline| clock.until(deadline).is_zero()) {
             break;
         }
     }
-    let exit_code = child.exit_code()?;
+    let exit_code = root.exit_code()?;
     // Standard output closed before the exit was seen: the grace period
     // starts now, the child having exited.
     let deadline = deadline.unwrap_or_else(|| clock.now() + EXIT_GRACE);
@@ -383,10 +389,14 @@ mod tests {
         }
     }
 
-    /// A child that exited with status 0 before `drive` looked.
+    /// A root that exited with status 0 before `drive` looked.
     struct Exited;
 
-    impl Exiting for Exited {
+    impl Root for Exited {
+        fn streams(&mut self) -> io::Result<Streams> {
+            Err(io::Error::other("taken by the test"))
+        }
+
         fn has_exited(&mut self) -> io::Result<bool> {
             Ok(true)
         }

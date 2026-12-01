@@ -52,7 +52,7 @@ use owlshift_runner::claims::{self, ClaimIdentity};
 use owlshift_runner::events::{Data, EventLog, EventSink};
 use owlshift_runner::executor::harness::ClaudeHarness;
 use owlshift_runner::executor::{
-    Git, Harness, HarnessEnd, HarnessError, HarnessRun, RUN_DIR, RunLog, SandboxNeeds,
+    Git, Harness, HarnessEnd, HarnessError, HarnessRun, RUN_DIR, RunLog, RunRoot, SandboxNeeds,
 };
 use owlshift_runner::on_demand::{self, CodexReviewer, Delivered, Landed, OnDemand, Stop};
 use owlshift_runner::project::{self, ProjectDirs};
@@ -781,7 +781,7 @@ impl Harness for Unstartable {
     fn drive(
         &self,
         _run: &HarnessRun<'_>,
-        _child: &mut Child,
+        _root: &mut RunRoot<'_>,
         _log: &mut RunLog,
     ) -> io::Result<HarnessEnd> {
         unreachable!("an unstartable harness is never spawned")
@@ -797,10 +797,10 @@ impl Harness for Routed<'_> {
     fn drive(
         &self,
         run: &HarnessRun<'_>,
-        child: &mut Child,
+        root: &mut RunRoot<'_>,
         log: &mut RunLog,
     ) -> io::Result<HarnessEnd> {
-        self.0.drive(run, child, log)
+        self.0.drive(run, root, log)
     }
 
     fn sandbox_needs(&self, agent: &AgentEnv) -> Result<SandboxNeeds, HarnessError> {
@@ -872,14 +872,14 @@ impl Harness for Replies {
     fn drive(
         &self,
         run: &HarnessRun<'_>,
-        child: &mut Child,
+        root: &mut RunRoot<'_>,
         log: &mut RunLog,
     ) -> io::Result<HarnessEnd> {
         let current = self.current.borrow();
         current
             .as_ref()
             .expect("a command first")
-            .drive(run, child, log)
+            .drive(run, root, log)
     }
 }
 

@@ -9,7 +9,7 @@
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command};
+use std::process::Command;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -27,8 +27,8 @@ use owlshift_runner::agent_env::{AgentEnv, CredentialFinding};
 use owlshift_runner::executor::harness::drive_plain;
 use owlshift_runner::executor::{
     Executor, ExecutorError, Failure, GateReport, Git, Harness, HarnessEnd, HarnessError,
-    HarnessLogin, HarnessRun, HarnessStatus, Outcome, ResumeFrom, RunLog, RunReport, RunSpec,
-    SETUP_LOG, SandboxNeeds, SessionPlan, Violation,
+    HarnessLogin, HarnessRun, HarnessStatus, Outcome, ResumeFrom, RunLog, RunReport, RunRoot,
+    RunSpec, SETUP_LOG, SandboxNeeds, SessionPlan, Violation,
 };
 use owlshift_testkit::git::{GitEnv, seed};
 use owlshift_testkit::harness::FakeHarness;
@@ -45,7 +45,12 @@ impl Harness for NeverRuns {
         Err("this harness never runs".into())
     }
 
-    fn drive(&self, _: &HarnessRun<'_>, _: &mut Child, _: &mut RunLog) -> io::Result<HarnessEnd> {
+    fn drive(
+        &self,
+        _: &HarnessRun<'_>,
+        _: &mut RunRoot<'_>,
+        _: &mut RunLog,
+    ) -> io::Result<HarnessEnd> {
         unreachable!("never spawned")
     }
 }
@@ -458,10 +463,10 @@ impl Harness for Script {
     fn drive(
         &self,
         _: &HarnessRun<'_>,
-        child: &mut Child,
+        root: &mut RunRoot<'_>,
         log: &mut RunLog,
     ) -> io::Result<HarnessEnd> {
-        let run = drive_plain(child, log)?;
+        let run = drive_plain(root, log)?;
         Ok(HarnessEnd::new(run.exit_code, HarnessStatus::Completed))
     }
 }
@@ -485,13 +490,13 @@ impl Harness for StopsItself {
     fn drive(
         &self,
         run: &HarnessRun<'_>,
-        child: &mut Child,
+        root: &mut RunRoot<'_>,
         log: &mut RunLog,
     ) -> io::Result<HarnessEnd> {
         if self.stops {
             run.stop.expect("a driven run has its stop").stop();
         }
-        let run = drive_plain(child, log)?;
+        let run = drive_plain(root, log)?;
         Ok(HarnessEnd::new(
             run.exit_code,
             HarnessStatus::Failed("stopped by its driver".to_owned()),
@@ -546,10 +551,10 @@ impl Harness for Helper {
     fn drive(
         &self,
         _: &HarnessRun<'_>,
-        child: &mut Child,
+        root: &mut RunRoot<'_>,
         log: &mut RunLog,
     ) -> io::Result<HarnessEnd> {
-        let run = drive_plain(child, log)?;
+        let run = drive_plain(root, log)?;
         Ok(HarnessEnd::new(run.exit_code, HarnessStatus::Completed))
     }
 }
@@ -904,10 +909,10 @@ impl Harness for EndsOn {
     fn drive(
         &self,
         _: &HarnessRun<'_>,
-        child: &mut Child,
+        root: &mut RunRoot<'_>,
         log: &mut RunLog,
     ) -> io::Result<HarnessEnd> {
-        let run = drive_plain(child, log)?;
+        let run = drive_plain(root, log)?;
         let mut end = HarnessEnd::new(run.exit_code, HarnessStatus::Completed);
         end.message = Some(self.message.clone());
         end.permission_denials = vec!["Write".to_owned()];
@@ -1381,10 +1386,10 @@ impl Harness for ReadOnlyProfile {
     fn drive(
         &self,
         run: &HarnessRun<'_>,
-        child: &mut Child,
+        root: &mut RunRoot<'_>,
         log: &mut RunLog,
     ) -> io::Result<HarnessEnd> {
-        self.0.drive(run, child, log)
+        self.0.drive(run, root, log)
     }
 
     fn sandbox_needs(&self, agent: &AgentEnv) -> Result<SandboxNeeds, HarnessError> {
@@ -2259,11 +2264,11 @@ mod among {
         fn drive(
             &self,
             run: &HarnessRun<'_>,
-            child: &mut Child,
+            root: &mut RunRoot<'_>,
             log: &mut RunLog,
         ) -> io::Result<HarnessEnd> {
             (self.0)(run.worktree);
-            let ended = drive_plain(child, log)?;
+            let ended = drive_plain(root, log)?;
             Ok(HarnessEnd::new(ended.exit_code, HarnessStatus::Completed))
         }
     }
