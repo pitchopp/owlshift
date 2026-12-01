@@ -1725,7 +1725,11 @@ mod tests {
         drop(own_lock);
 
         let operators = bench.gate(&executor, &[], Some(&two)).unwrap();
-        assert!(!output(&operators).contains("one"), "{}", output(&operators));
+        assert!(
+            !output(&operators).contains("one"),
+            "{}",
+            output(&operators)
+        );
         assert_eq!(std::fs::read_to_string(kept(Place::Gate)).unwrap(), "two\n");
     }
 

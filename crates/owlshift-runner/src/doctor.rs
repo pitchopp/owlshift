@@ -1418,7 +1418,11 @@ fn held_size(folder: &Path) -> String {
 /// (OWL-686): each one's path and size, and that deleting it empties it. A
 /// line when one is kept; none otherwise, or when the repository or the data
 /// directory is unknown.
-fn kept_builds_check(system: &dyn System, config: &Effective, home: Option<&Path>) -> Option<Check> {
+fn kept_builds_check(
+    system: &dyn System,
+    config: &Effective,
+    home: Option<&Path>,
+) -> Option<Check> {
     use crate::gate_once::{Place, kept_at};
     let FileState::Loaded { path, .. } = &config.project else {
         return None;
@@ -1426,19 +1430,22 @@ fn kept_builds_check(system: &dyn System, config: &Effective, home: Option<&Path
     let repo = system.origin_repo(path.parent().unwrap_or(path)).ok()?;
     let (data, _) = system.data_dir()?;
     let dirs = ProjectDirs::new(&data, &repo);
-    let kept: Vec<String> = [(Place::Base, "the base check"), (Place::Gate, "`owlshift gate`")]
-        .into_iter()
-        .filter_map(|(place, whose)| {
-            let kept = kept_at(&dirs, place);
-            kept.is_dir().then(|| {
-                format!(
-                    "{whose} keeps {} in {}",
-                    held_size(&kept),
-                    shown(&kept, home)
-                )
-            })
+    let kept: Vec<String> = [
+        (Place::Base, "the base check"),
+        (Place::Gate, "`owlshift gate`"),
+    ]
+    .into_iter()
+    .filter_map(|(place, whose)| {
+        let kept = kept_at(&dirs, place);
+        kept.is_dir().then(|| {
+            format!(
+                "{whose} keeps {} in {}",
+                held_size(&kept),
+                shown(&kept, home)
+            )
         })
-        .collect();
+    })
+    .collect();
     if kept.is_empty() {
         return None;
     }
@@ -4643,7 +4650,8 @@ mod tests {
         );
         // OWL-686: the builds the gate places keep, beside their worktrees.
         let data = dir.path().join("data");
-        let system = FakeSystem::default().data_dir_is(Some((data.clone(), DataDirSource::Platform)));
+        let system =
+            FakeSystem::default().data_dir_is(Some((data.clone(), DataDirSource::Platform)));
         let kept = |config: &Effective| kept_builds_check(&system, config, None).map(|c| c.detail);
         assert_eq!(kept(&warm), None);
         let dirs = ProjectDirs::new(&data, &Repo::parse("pitchopp/owlshift").unwrap());

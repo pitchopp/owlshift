@@ -365,7 +365,9 @@ impl Warm {
         }
         for folder in built {
             if let Err(error) = move_tree(worktree, folder, kept, folder) {
-                warnings.push(format!("this gate place keeps no build of {folder}: {error}"));
+                warnings.push(format!(
+                    "this gate place keeps no build of {folder}: {error}"
+                ));
             }
         }
         warnings
@@ -793,7 +795,8 @@ mod tests {
         let warnings = bench.warm.keep(&git(), &first, &kept);
         assert!(
             warnings.len() == 1
-                && warnings[0] == "this gate place keeps no build of web, which git does not ignore here",
+                && warnings[0]
+                    == "this gate place keeps no build of web, which git does not ignore here",
             "{warnings:?}"
         );
         assert!(kept.join("target/x").is_file() && first.join("web/app.js").is_file());
@@ -817,7 +820,8 @@ mod tests {
         let fresh = other.worktree("gate");
         let warnings = other.warm.start(&git(), &fresh, Some(&kept));
         assert!(
-            warnings.len() == 1 && warnings[0].contains("skips web/build, which git does not ignore"),
+            warnings.len() == 1
+                && warnings[0].contains("skips web/build, which git does not ignore"),
             "{warnings:?}"
         );
         assert!(fresh.join("target/y").is_file() && !fresh.join("web/build").exists());

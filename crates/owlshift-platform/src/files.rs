@@ -667,7 +667,11 @@ mod tests {
         assert!(!root.join("wt/target").exists());
         let moved = root.join("kept/web/target/debug");
         assert_eq!(fs::read(moved.join("app")).unwrap(), b"app");
-        assert!(fs::symlink_metadata(moved.join("link")).unwrap().is_symlink());
+        assert!(
+            fs::symlink_metadata(moved.join("link"))
+                .unwrap()
+                .is_symlink()
+        );
 
         fs::create_dir_all(root.join("outside/target")).unwrap();
         symlink(root.join("outside/target"), root.join("wt/target")).unwrap();
@@ -680,7 +684,10 @@ mod tests {
             "{error}"
         );
         assert!(root.join("kept/web/target/debug/app").exists());
-        assert_eq!(fs::read_dir(root.join("outside/target")).unwrap().count(), 0);
+        assert_eq!(
+            fs::read_dir(root.join("outside/target")).unwrap().count(),
+            0
+        );
         fs::create_dir_all(root.join("wt/build")).unwrap();
         let error = move_tree(root, "kept/web/target", root, "wt/build").unwrap_err();
         assert_eq!(error.kind(), ErrorKind::AlreadyExists);
