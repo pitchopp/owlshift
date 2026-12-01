@@ -15,7 +15,7 @@ use owlshift_runner::ui::reply::{
 use owlshift_runner::writer::WriteError;
 use owlshift_testkit::issues::Account;
 
-use super::design_scenarios::{REVISED, answered, designed, reviewed};
+use super::design_scenarios::{REVISED_PLAIN, answered, designed, reviewed};
 use super::drain_scenarios::done_for;
 use super::*;
 
@@ -340,7 +340,7 @@ fn a_plan_changed_from_the_ui_goes_back_to_design() {
     bench.waited.set(SignedDuration::ZERO);
     let replies = vec![
         bench.read(&check(&[("Q1", "answered", "Plain text instead.")])),
-        bench.read(&answered("changed", Some(REVISED))),
+        bench.read(&answered("changed", Some(REVISED_PLAIN))),
         bench.read(&reviewed(&[])),
         bench.read(&reviewed(&[])),
         bench.read(&reviewed(&[])),

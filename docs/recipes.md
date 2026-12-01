@@ -297,7 +297,7 @@ overlap = "rebase"
 
 The labels are read at each dispatch, in any letter case, and win over intake's verdict:
 
-- `variant:trivial` (build and verify), `variant:standard` (design, design review, build and verify) or `variant:risky` (standard, with a person approving the plan).
+- `variant:trivial` (build and verify), `variant:standard` (design, design review, build and verify) or `variant:risky` (standard, with a person approving a plan that names a fork).
 - `tier:deep`, `tier:standard` or `tier:fast`: the model tier of the ticket's design and build runs.
 - `effort:low`, `effort:medium`, `effort:high`, `effort:xhigh` or `effort:max`: how hard the model thinks.
 
@@ -330,7 +330,7 @@ resolver_delegation = "discoverable"
 resolver_passes = 5
 ```
 
-- `plan_approval`: for a standard ticket, `"always"` asks for approval, `"on-fork"` asks when the plan leaves a choice open, `"never"` never asks. A `risky` ticket always asks, and a `trivial` one never does, whatever this says.
+- `plan_approval`: for a standard ticket, `"always"` asks for approval, `"on-fork"` asks when the plan names a fork, a choice of how that carries a stake you could weigh (stored data, a dependency, a cost, security, what people see, a choice hard to undo), `"never"` never asks. A `risky` ticket asks you whenever its plan names a fork, and a `trivial` one never does, whatever this says.
 - `resolver_delegation`: what the resolver decides without the ticket's decider. `"none"` sends every question to the decider. `"facts"` allows what it checks in the repository. `"discoverable"` (the default) adds what the ticket, earlier decisions and the project's rules settle. `"ticket"` adds a scope question the ticket's own text answers, quoted. `"all"` lets it decide everything but the floor on its own judgment.
 - `resolver_passes`: the runs in a row the resolver may unblock in one command, 1 to 50, or `"unlimited"`, which needs a `resolver_budget_usd`.
 

@@ -223,10 +223,12 @@ requires = \">={}.{}\"
 [pipeline]
 # A ticket's pipeline variant, unless intake or a label picks another:
 # \"trivial\" (build and verify), \"standard\" (design, design review, build
-# and verify) or \"risky\" (standard, a person approving the plan). Required.
+# and verify) or \"risky\" (standard, a person approving a plan that names a
+# fork, whatever plan_approval says). Required.
 default = \"standard\"
-# When a person approves the plan before Build: \"always\", \"on-fork\" (when
-# the plan leaves a choice open) or \"never\". Required.
+# When a person approves a standard ticket's plan before Build: \"always\",
+# \"on-fork\" (when the plan names a fork, a choice a person could weigh) or
+# \"never\". Required.
 plan_approval = \"on-fork\"
 # Who confirms a review finding before it is acted on: \"author\" (the next
 # design or fix run answers it) or \"arbiter\" (one arbiter run per review

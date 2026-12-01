@@ -1309,7 +1309,10 @@ fn design_prompt_matches_the_contracts() {
         "A choice with no stake is no fork either",
         "give each its stake",
     ] {
-        assert!(text.contains(rule), "roles/design.md no longer says {rule:?}");
+        assert!(
+            text.contains(rule),
+            "roles/design.md no longer says {rule:?}"
+        );
     }
     let shown = text
         .split("such as `{")

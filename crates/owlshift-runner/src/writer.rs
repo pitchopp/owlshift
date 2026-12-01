@@ -3298,10 +3298,16 @@ fn plan_sections(plan: &Plan, lettered: bool, next: &mut dyn FnMut() -> String) 
             .iter()
             .enumerate()
             .map(|(n, fork)| {
+                // The stake beside the choice (OWL-689): a fixed token, not
+                // one of the plan's texts, so never cut; none on a plan kept
+                // before.
+                let fork_name = match fork.stakes {
+                    Some(stake) => format!("Fork {} ({})", n + 1, stake.as_str()),
+                    None => format!("Fork {}", n + 1),
+                };
                 if !lettered {
                     return format!(
-                        "Fork {}: {} (options: {}). Why: {}",
-                        n + 1,
+                        "{fork_name}: {} (options: {}). Why: {}",
                         next(),
                         next(),
                         next()
@@ -3312,7 +3318,7 @@ fn plan_sections(plan: &Plan, lettered: bool, next: &mut dyn FnMut() -> String) 
                     .map(|i| format!("  - **{}.** {}", option_letter(i), next()))
                     .collect();
                 let reason = next();
-                let mut line = format!("Fork {}: {choice}\n  Why: {reason}", n + 1);
+                let mut line = format!("{fork_name}: {choice}\n  Why: {reason}");
                 for option in options {
                     line.push('\n');
                     line.push_str(&option);
@@ -6636,7 +6642,7 @@ Merge state reported by the forge: `CLEAN`.
     }
 
     fn plan_of(text: &str) -> Plan {
-        use owlshift_contracts::review::{Alternative, Fork, PlanStep};
+        use owlshift_contracts::review::{Alternative, Fork, PlanStep, Stake};
         Plan {
             goal: format!("Greet {text}"),
             criteria: vec!["GREETING.md says Hello.".to_owned()],
@@ -6655,6 +6661,7 @@ Merge state reported by the forge: `CLEAN`.
             forks: vec![Fork {
                 choice: "Markdown.".to_owned(),
                 options: vec!["Markdown.".to_owned(), "Plain text.".to_owned()],
+                stakes: Some(Stake::Visible),
                 reason: "The repository's docs are Markdown.".to_owned(),
             }],
         }
@@ -6839,7 +6846,8 @@ Merge state reported by the forge: `CLEAN`.
             "**Goal.** Greet <!-- owlshift:",
             "**Criteria.**\n- GREETING.md says Hello.",
             "**Steps.**\n1. Add GREETING.md. - injected Test: The gate's grep.",
-            "- Fork 1: Markdown. (options: Markdown. / Plain text.). Why: The repository's docs",
+            "- Fork 1 (visible): Markdown. (options: Markdown. / Plain text.). Why: The \
+             repository's docs",
             "**Alternatives set aside.**\n- A script.: Nothing runs it.",
             "**Design review, pass 2.** Reviewers:\n- critic on Claude Code (its default model)\n\
              - conformance on Claude Code (`opus`, the design run's own model",
@@ -6871,6 +6879,18 @@ Merge state reported by the forge: `CLEAN`.
         .render();
         assert!(!quiet.contains("**Findings"), "{quiet}");
         assert!(quiet.contains("**Next.** The Build follows this plan."));
+        // A plan kept before OWL-689 names no stake, and shows none.
+        let mut stakeless = comment.plan.clone();
+        stakeless.forks[0].stakes = None;
+        let before = PlanComment {
+            plan: stakeless,
+            ..comment.clone()
+        }
+        .render();
+        assert!(
+            before.contains("- Fork 1: Markdown. (options: Markdown. / Plain text.)"),
+            "{before}"
+        );
         assert!(!quiet.contains("Codex"), "{quiet}");
         // OWL-348: a Codex reviewer is named as any, and the passes that
         // ran without it are listed with why.
@@ -7168,7 +7188,7 @@ Merge state reported by the forge: `CLEAN`.
              2: past the review loop's bound, no reviewer reviews it.",
             // OWL-352: each fork's options lettered as an answer names them,
             // and each finding left whole, which a residue question links to.
-            "**Forks.**\n- Fork 1: Markdown.\n  Why: The repository's docs are Markdown.\n  - \
+            "**Forks.**\n- Fork 1 (visible): Markdown.\n  Why: The repository's docs are Markdown.\n  - \
              **A.** Markdown.\n  - **B.** Plain text.\n\n",
             ") Evidence: GREETING.md:1 Settle: Do it. The arbiter confirmed it: Seen at \
              GREETING.md:1.",

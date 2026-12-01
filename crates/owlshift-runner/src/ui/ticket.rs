@@ -1169,10 +1169,11 @@ mod tests {
     /// plan before, which the page draws the form beside.
     #[test]
     fn an_approval_ask_is_offered_beside_the_plan_and_its_diff() {
-        use owlshift_contracts::review::Fork;
+        use owlshift_contracts::review::{Fork, Stake};
         let fork = Fork {
             choice: "Markdown".to_owned(),
             options: vec!["Markdown".to_owned(), "Plain text".to_owned()],
+            stakes: Some(Stake::Visible),
             reason: "R".to_owned(),
         };
         let approval = |with_document: bool, plans: usize| {
