@@ -15,13 +15,23 @@
 //! in under the lock taken alone. A lock not had within [`LOCK_WAIT`] skips
 //! either with a warning; neither ever fails a run. The copies go through
 //! `owlshift_platform::files::clone_tree`, which follows no link.
+//!
+//! A gate place (`owlshift gate`'s, a base check's) makes its worktree at
+//! the same path for every check, so its build is kept between them
+//! (OWL-686): after a check whose isolation held, `Warm::keep` moves the
+//! folders to the place's `kept` folder, beside the worktree and outside
+//! every sandbox; the next check's `Warm::start` moves them back and ages
+//! them as a seed is aged, before any command runs. rustc's incremental
+//! cache, which only serves the folder it was built in, then spares most of
+//! the compile. The place's own lock, which its check holds throughout,
+//! guards `kept`.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use owlshift_adapters::forge::Repo;
-use owlshift_platform::files::clone_tree;
+use owlshift_platform::files::{age_tree, clone_tree, move_tree};
 
 use crate::executor::Git;
 use crate::executor::gate::agent_git_args;
@@ -104,33 +114,53 @@ impl Warm {
         (!self.folders.is_empty()).then_some((root, place))
     }
 
-    /// Copies the slot's folders into `worktree`, then ages them, when the
-    /// worktree holds no path git ignores and none of the folders, and no
-    /// submodule: a worktree that held a build keeps its own. `git` runs as
-    /// the agent. Returns the warnings, one per thing skipped for a reason a
-    /// person can act on; a worktree that has its own build, or a slot not
-    /// filled yet, says nothing.
+    /// [`Warm::start`] with no kept build: a ticket's worktree.
     pub(crate) fn seed(&self, git: &Git, worktree: &Path) -> Vec<String> {
-        let Some((root, place)) = self.active() else {
-            return Vec::new();
-        };
+        self.start(git, worktree, None)
+    }
+
+    /// Starts `worktree`'s folders, when it holds no path git ignores and
+    /// none of the folders, and no submodule: a worktree that held a build
+    /// keeps its own. A gate place's build kept in `kept` ([`Warm::keep`],
+    /// OWL-686) goes back first, moved, since it was built at this same path;
+    /// the folders it does not hold are copied from the slot. Either way
+    /// they are aged. What is left of `kept` is then removed, so it exists
+    /// only between a place's checks. `git` runs as the agent. Returns the
+    /// warnings, one per thing skipped for a reason a person can act on; a
+    /// worktree that has its own build, or a slot not filled yet, says
+    /// nothing.
+    pub(crate) fn start(&self, git: &Git, worktree: &Path, kept: Option<&Path>) -> Vec<String> {
         let warn = |what: String| format!("the warm start {what}: this worktree starts cold");
-        let slot = place.join(SLOT);
-        match fs::symlink_metadata(&slot) {
-            Err(_) => return Vec::new(),
-            Ok(meta) if !meta.is_dir() => {
-                return vec![warn(format!(
-                    "found {} is not a folder (remove it)",
-                    slot.display()
-                ))];
-            }
-            Ok(_) => {}
-        }
         let mut warnings = Vec::new();
+        let kept = kept.filter(|kept| fs::symlink_metadata(kept).is_ok());
+        let slot = self.active().and_then(|(root, place)| {
+            let slot = place.join(SLOT);
+            match fs::symlink_metadata(&slot) {
+                Err(_) => None,
+                Ok(meta) if !meta.is_dir() => {
+                    warnings.push(warn(format!(
+                        "found {} is not a folder (remove it)",
+                        slot.display()
+                    )));
+                    None
+                }
+                Ok(_) => Some((root, place)),
+            }
+        });
+        if kept.is_none() && slot.is_none() {
+            return warnings;
+        }
         let floor = match pristine_floor(git, worktree) {
             Ok(Some(floor)) => floor,
-            Ok(None) => return Vec::new(),
-            Err(why) => return vec![warn(format!("could not read the worktree ({why})"))],
+            Ok(None) => {
+                drop_kept(kept, &mut warnings);
+                return warnings;
+            }
+            Err(why) => {
+                warnings.push(warn(format!("could not read the worktree ({why})")));
+                drop_kept(kept, &mut warnings);
+                return warnings;
+            }
         };
         let mut folders = Vec::new();
         for folder in &self.folders {
@@ -138,14 +168,30 @@ impl Warm {
                 continue;
             }
             match ignored(git, worktree, folder) {
-                Ok(true) => folders.push(folder),
-                Ok(false) => warnings.push(format!(
-                    "the warm start skips {folder}, which git does not ignore here: a copy \
-                     there would read as uncommitted"
-                )),
-                Err(why) => warnings.push(format!("the warm start skips {folder}: {why}")),
+                Ok(true) => {}
+                Ok(false) => {
+                    warnings.push(format!(
+                        "the warm start skips {folder}, which git does not ignore here: a copy \
+                         there would read as uncommitted"
+                    ));
+                    continue;
+                }
+                Err(why) => {
+                    warnings.push(format!("the warm start skips {folder}: {why}"));
+                    continue;
+                }
             }
+            if let Some(kept) = kept
+                && restore(kept, worktree, folder, floor, &mut warnings)
+            {
+                continue;
+            }
+            folders.push(folder);
         }
+        drop_kept(kept, &mut warnings);
+        let Some((root, place)) = slot else {
+            return warnings;
+        };
         if folders.is_empty() {
             return warnings;
         }
@@ -190,29 +236,7 @@ impl Warm {
         let Some((root, place)) = self.active() else {
             return Vec::new();
         };
-        let mut warnings = Vec::new();
-        let mut fresh = Vec::new();
-        for folder in &self.folders {
-            match fs::symlink_metadata(worktree.join(folder)) {
-                Err(_) => continue,
-                Ok(meta) if !meta.is_dir() => {
-                    warnings.push(format!(
-                        "the warm start keeps no copy of {folder}, which is not a folder here"
-                    ));
-                    continue;
-                }
-                Ok(_) => {}
-            }
-            match ignored(git, worktree, folder) {
-                Ok(true) => fresh.push(folder),
-                Ok(false) => warnings.push(format!(
-                    "the warm start keeps no copy of {folder}, which git does not ignore here"
-                )),
-                Err(why) => {
-                    warnings.push(format!("the warm start keeps no copy of {folder}: {why}"))
-                }
-            }
-        }
+        let (fresh, mut warnings) = self.built(git, worktree, "the warm start keeps no copy of");
         if fresh.is_empty() {
             return warnings;
         }
@@ -310,6 +334,70 @@ impl Warm {
         warnings
     }
 
+    /// Moves `worktree`'s folders into `kept`, after a gate place's check
+    /// whose isolation held, red or green (OWL-686), so that place's next
+    /// worktree, at the same path, starts from them ([`Warm::start`]). What
+    /// `kept` held is replaced. Nothing on systems that confine no run.
+    /// `git` runs as the agent. Returns the warnings.
+    pub(crate) fn keep(&self, git: &Git, worktree: &Path, kept: &Path) -> Vec<String> {
+        if !cfg!(any(target_os = "macos", target_os = "linux")) || self.folders.is_empty() {
+            return Vec::new();
+        }
+        let (built, mut warnings) = self.built(git, worktree, "this gate place keeps no build of");
+        if built.is_empty() {
+            return warnings;
+        }
+        if fs::symlink_metadata(kept).is_ok()
+            && let Err(error) = fs::remove_dir_all(kept)
+        {
+            warnings.push(format!(
+                "this gate place keeps no build: {} could not be removed ({error}); remove it",
+                kept.display()
+            ));
+            return warnings;
+        }
+        if let Err(error) = fs::create_dir_all(kept) {
+            warnings.push(format!(
+                "this gate place keeps no build: {}: {error}",
+                kept.display()
+            ));
+            return warnings;
+        }
+        for folder in built {
+            if let Err(error) = move_tree(worktree, folder, kept, folder) {
+                warnings.push(format!(
+                    "this gate place keeps no build of {folder}: {error}"
+                ));
+            }
+        }
+        warnings
+    }
+
+    /// The declared folders `worktree` holds as folders git ignores, and a
+    /// warning, starting with `skipped`, for each other one it holds.
+    fn built(&self, git: &Git, worktree: &Path, skipped: &str) -> (Vec<&String>, Vec<String>) {
+        let mut built = Vec::new();
+        let mut warnings = Vec::new();
+        for folder in &self.folders {
+            match fs::symlink_metadata(worktree.join(folder)) {
+                Err(_) => continue,
+                Ok(meta) if !meta.is_dir() => {
+                    warnings.push(format!("{skipped} {folder}, which is not a folder here"));
+                    continue;
+                }
+                Ok(_) => {}
+            }
+            match ignored(git, worktree, folder) {
+                Ok(true) => built.push(folder),
+                Ok(false) => warnings.push(format!(
+                    "{skipped} {folder}, which git does not ignore here"
+                )),
+                Err(why) => warnings.push(format!("{skipped} {folder}: {why}")),
+            }
+        }
+        (built, warnings)
+    }
+
     /// Why the lock was not had.
     fn unlocked(&self, error: Option<std::io::Error>) -> String {
         match error {
@@ -319,6 +407,53 @@ impl Warm {
                 self.lock_wait.as_secs()
             ),
         }
+    }
+}
+
+/// Moves `folder` of the kept build `kept` back into `worktree`, then ages
+/// it to `floor`. Whether it is there: a folder `kept` lacks, or one that
+/// could not be moved or aged, is left to the slot, with a warning for the
+/// latter two.
+fn restore(
+    kept: &Path,
+    worktree: &Path,
+    folder: &str,
+    floor: SystemTime,
+    warnings: &mut Vec<String>,
+) -> bool {
+    match move_tree(kept, folder, worktree, folder) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return false,
+        Err(error) => {
+            warnings.push(format!(
+                "this gate place's kept build of {folder} could not be moved back: {error}"
+            ));
+            return false;
+        }
+    }
+    match age_tree(worktree, folder, floor) {
+        Ok(()) => true,
+        Err(error) => {
+            let _ = fs::remove_dir_all(worktree.join(folder));
+            warnings.push(format!(
+                "this gate place's kept build of {folder} could not be aged, so it is dropped: \
+                 {error}"
+            ));
+            false
+        }
+    }
+}
+
+/// Removes what is left of a kept build, a warning when it stays.
+fn drop_kept(kept: Option<&Path>, warnings: &mut Vec<String>) {
+    if let Some(kept) = kept
+        && let Err(error) = fs::remove_dir_all(kept)
+        && error.kind() != std::io::ErrorKind::NotFound
+    {
+        warnings.push(format!(
+            "this gate place's kept build at {} could not be removed ({error}); remove it",
+            kept.display()
+        ));
     }
 }
 
@@ -605,6 +740,99 @@ mod tests {
             left.iter().all(|name| name == SLOT || name == LOCK),
             "{left:?}"
         );
+    }
+
+    /// OWL-686: a gate place's build is moved out after its check, and back
+    /// into the next worktree made at the same path, aged below its sources;
+    /// a folder the kept build lacks comes from the slot, and `kept` is gone
+    /// once the worktree has started.
+    #[test]
+    fn a_kept_build_goes_back_into_the_next_worktree_at_its_path_aged() {
+        let bench = Bench::new(&["target", "web/target"]);
+        let main = bench.root.join("main");
+        let first = bench.worktree("gate");
+        build(&first, &["target/debug/app", "web/target/out.js"]);
+        assert_eq!(bench.warm.publish(&git(), &first), Vec::<String>::new());
+        build(&first, &["target/debug/incremental/s-1"]);
+        let kept = bench.root.join("kept");
+        assert_eq!(bench.warm.keep(&git(), &first, &kept), Vec::<String>::new());
+        assert!(!first.join("target").exists() && !first.join("web/target").exists());
+        assert!(kept.join("target/debug/incremental/s-1").is_file());
+        fs::remove_dir_all(kept.join("web")).unwrap();
+
+        // The place's next check: the worktree removed and made again there.
+        fs::remove_dir_all(&first).unwrap();
+        git_in(&main, &["worktree", "prune"]);
+        git_in(&main, &["worktree", "add", "-q", "-b", "gate-2", "../gate"]);
+        assert_eq!(
+            bench.warm.start(&git(), &first, Some(&kept)),
+            Vec::<String>::new()
+        );
+        assert!(!kept.exists());
+        assert!(first.join("target/debug/incremental/s-1").is_file());
+        assert!(first.join("web/target/out.js").is_file());
+        let oldest = [".gitignore", "lib.rs", "web/app.js"]
+            .map(|file| modified(&first.join(file)))
+            .into_iter()
+            .min()
+            .unwrap();
+        for path in listed(&first.join("target")) {
+            let at = modified(&first.join("target").join(&path));
+            assert!(at < oldest, "target/{path} is not older than the sources");
+        }
+    }
+
+    /// OWL-686: what git does not ignore, or a link, is not kept; a kept
+    /// folder git no longer ignores is dropped with a warning, and `kept`
+    /// removed; nothing is kept for a project that declares no folder.
+    #[test]
+    fn a_kept_build_git_does_not_ignore_or_a_link_is_not_kept() {
+        use std::os::unix::fs::symlink;
+        let bench = Bench::new(&["target", "web"]);
+        let kept = bench.root.join("kept");
+        let first = bench.worktree("gate");
+        build(&first, &["target/x"]);
+        let warnings = bench.warm.keep(&git(), &first, &kept);
+        assert!(
+            warnings.len() == 1
+                && warnings[0]
+                    == "this gate place keeps no build of web, which git does not ignore here",
+            "{warnings:?}"
+        );
+        assert!(kept.join("target/x").is_file() && first.join("web/app.js").is_file());
+
+        let outside = bench.root.join("outside");
+        build(&outside, &["target/secret"]);
+        let linked = bench.worktree("linked");
+        symlink(outside.join("target"), linked.join("target")).unwrap();
+        let warnings = bench.warm.keep(&git(), &linked, &kept);
+        assert!(
+            warnings.len() == 2 && warnings[0].contains("target, which is not a folder here"),
+            "{warnings:?}"
+        );
+        assert_eq!(listed(&outside), ["target", "target/secret"]);
+        assert!(kept.join("target/x").is_file(), "the kept build stays");
+
+        // `web/build` is not ignored: what is kept of it is dropped.
+        let other = Bench::new(&["target", "web/build"]);
+        let kept = other.root.join("kept");
+        build(&kept, &["target/y", "web/build/z"]);
+        let fresh = other.worktree("gate");
+        let warnings = other.warm.start(&git(), &fresh, Some(&kept));
+        assert!(
+            warnings.len() == 1
+                && warnings[0].contains("skips web/build, which git does not ignore"),
+            "{warnings:?}"
+        );
+        assert!(fresh.join("target/y").is_file() && !fresh.join("web/build").exists());
+        assert!(!kept.exists());
+        build(&kept, &["target/y"]);
+        let none = Warm::new(Some(&other.root), &Repo::parse("acme/web").unwrap(), &[]);
+        let bare = other.worktree("bare");
+        build(&bare, &["target/w"]);
+        assert_eq!(none.keep(&git(), &bare, &kept), Vec::<String>::new());
+        assert_eq!(none.start(&git(), &bare, Some(&kept)), Vec::<String>::new());
+        assert!(!kept.exists() && bare.join("target/w").is_file());
     }
 
     /// OWL-678: a worktree that holds anything git ignores keeps what it has

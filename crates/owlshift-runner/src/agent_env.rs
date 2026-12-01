@@ -1437,6 +1437,45 @@ mod tests {
         assert_eq!(policy.writable, without.writable);
     }
 
+    /// OWL-686: a gate place's kept build, beside its worktree and its log
+    /// in the data directory under the home, is neither read nor written by
+    /// the gate's commands.
+    #[cfg(unix)]
+    #[test]
+    fn a_gate_places_kept_build_is_never_opened_to_a_command() {
+        use crate::gate_once::{Place, kept_at, run_dir_at, worktree_at};
+        let base = tempfile::tempdir().unwrap();
+        let base = std::fs::canonicalize(base.path()).unwrap();
+        let repo = owlshift_adapters::forge::Repo::parse("o/r").unwrap();
+        let data = base.join("home/Library/Application Support/owlshift");
+        let dirs = crate::project::ProjectDirs::new(&data, &repo);
+        let agent = AgentEnv::new([
+            ("PATH".into(), OsString::from("/usr/bin:/bin")),
+            ("HOME".into(), base.join("home").into_os_string()),
+        ])
+        .unwrap();
+        for place in [Place::Base, Place::Gate] {
+            let kept = kept_at(&dirs, place);
+            let policy = agent.policy(&RunPaths {
+                workdir: worktree_at(&dirs, place),
+                hidden: vec![run_dir_at(&dirs, place)],
+                ..RunPaths::default()
+            });
+            let opened = policy
+                .readable
+                .iter()
+                .chain(&policy.writable)
+                .chain(&policy.reopened)
+                .chain(&policy.temp);
+            for path in opened {
+                assert!(
+                    !path.starts_with(&kept) && !kept.starts_with(path),
+                    "{path:?} opens {kept:?}: {policy:?}"
+                );
+            }
+        }
+    }
+
     /// OWL-678: the warm start's slot, beside the run caches in their tree,
     /// is neither read nor written by a command, under either profile.
     #[cfg(unix)]

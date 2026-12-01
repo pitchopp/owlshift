@@ -1323,10 +1323,17 @@ impl Executor {
         if !findings.is_empty() {
             return Err(ExecutorError::Credentials(findings));
         }
-        let mut warnings = self.agent.warm().seed(&self.agent_git(), spec.worktree);
+        let warm = self.agent.warm();
+        let mut warnings = warm.start(&self.agent_git(), spec.worktree, spec.kept);
         let marks = siblings.map(Siblings::marks);
         let before = isolation::Snapshot::take(&self.git, spec.main, spec.worktree, spec.branch)
-            .map_err(|e| ExecutorError::Snapshot(e.to_string()))?;
+            .map_err(|e| {
+                // Nothing ran: the build goes back where it was kept.
+                if let Some(kept) = spec.kept {
+                    warm.keep(&self.agent_git(), spec.worktree, kept);
+                }
+                ExecutorError::Snapshot(e.to_string())
+            })?;
         let report = self.project_gate(
             &before,
             spec.worktree,
@@ -1349,7 +1356,16 @@ impl Executor {
             _ => before.check(&self.git, spec.main, spec.worktree, spec.branch),
         });
         if report.passed() && violations.is_empty() {
-            warnings.extend(self.agent.warm().publish(&self.agent_git(), spec.worktree));
+            warnings.extend(warm.publish(&self.agent_git(), spec.worktree));
+        }
+        // A red gate's build is kept too (OWL-686), but not one a checked
+        // stop or the runner cut short.
+        if let Some(kept) = spec.kept
+            && violations.is_empty()
+            && !report.runner_fault
+            && !checked_stop_asked()
+        {
+            warnings.extend(warm.keep(&self.agent_git(), spec.worktree, kept));
         }
         Ok(GateRun {
             report,
@@ -1439,6 +1455,10 @@ pub struct GateSpec<'a> {
     pub commands: &'a [String],
     /// The project's setup, run before them (OWL-330).
     pub setup: &'a [String],
+    /// Where this place keeps its build between gates (OWL-686): moved into
+    /// the worktree before the setup, and back after a gate whose isolation
+    /// held. `None` keeps nothing.
+    pub kept: Option<&'a Path>,
 }
 
 /// What a run of the gate alone came to.

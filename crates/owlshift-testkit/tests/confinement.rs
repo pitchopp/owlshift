@@ -1128,6 +1128,7 @@ impl Bench {
                 run_dir: &run_dir,
                 commands: &commands,
                 setup: &[],
+                kept: None,
             })
             .unwrap()
     }

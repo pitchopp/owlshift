@@ -803,6 +803,7 @@ fn a_job_a_setup_or_gate_command_left_does_not_outlive_the_gate() {
             run_dir: &bench.tmp.path().join("gate-run"),
             commands: &lines,
             setup: &lines,
+            kept: None,
         })
         .unwrap();
     let jobs: Vec<Survivor> = run
@@ -858,6 +859,7 @@ fn a_passing_gate_fills_the_warm_start_and_the_next_fresh_gate_starts_from_it() 
                 run_dir: &bench.tmp.path().join(format!("{name}-run")),
                 commands: &commands,
                 setup: &[],
+                kept: None,
             })
             .unwrap()
     };
