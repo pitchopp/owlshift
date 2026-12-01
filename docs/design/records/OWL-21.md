@@ -34,4 +34,6 @@ Activated on 2026-12-01 at 10:27:42 UTC, once this ticket's pull request (#673) 
 - `repos/pitchopp/owlshift/rulesets/28462260`: name "main requires ci", `enforcement` `active`, target `branch`, `ref_name` including `~DEFAULT_BRANCH`, one bypass actor of type `DeployKey` (`always`), one rule `required_status_checks` with the context `ci` of GitHub Actions (integration 15368), `strict_required_status_checks_policy` false.
 - `repos/pitchopp/owlshift/rules/branches/main`: that one rule, from ruleset 28462260.
 
+- Pull request #675 (this record), its `ci` still running a few minutes later: `mergeStateStatus` `BLOCKED`, where #674 read `UNSTABLE` with its checks unfinished before the activation.
+
 So a pull request whose `ci` check has not passed cannot merge into main. No red pull request was merged to show the refusal: GitHub's words for it are not recorded here. The deploy key's bypass is first exercised by the formula commit of the next release.
