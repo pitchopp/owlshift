@@ -209,7 +209,9 @@ requires = \">={}.{}\"
 # starts with: copied, copy-on-write where the file system can, from the
 # last worktree whose gate passed, then aged so that only what was built
 # from the dependencies stays built. Each must be a folder git ignores, at
-# most 8. Default: none.
+# most 8. The base check and `owlshift gate` also keep these folders between
+# their checks, in a `kept` folder each, which `owlshift doctor` shows with
+# its size; deleting it empties it. Default: none.
 {warm}# The files agents receive as the project's rules, taken whole from the
 # default branch, at most 32 and 64 KiB together, each required to exist.
 # Left out, the root AGENTS.md when there is one; [] sends no rule.
