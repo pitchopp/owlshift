@@ -325,6 +325,13 @@ pub fn run_dir_at(dirs: &ProjectDirs, place: Place) -> PathBuf {
     dirs.root().join(place.folder()).join("run")
 }
 
+/// Where `place` keeps its build between its checks (OWL-686): beside its
+/// worktree, on the same volume, outside every sandbox; there only between
+/// two checks.
+pub fn kept_at(dirs: &ProjectDirs, place: Place) -> PathBuf {
+    dirs.root().join(place.folder()).join("kept")
+}
+
 impl<'a> GateOnce<'a> {
     /// `owlshift gate` as the operator types it: at [`Place::Gate`], for no
     /// ticket and no failure, its verdict kept at the system clock's time.
@@ -421,7 +428,8 @@ impl GateOnce<'_> {
         let obligation = self.obligation(&plan, None, &worktree)?;
         starting(&plan);
         let run_dir = run_dir_at(dirs, self.place);
-        let spec = self.spec(&plan, (&checkout, &worktree, &run_dir));
+        let kept = kept_at(dirs, self.place);
+        let spec = self.spec(&plan, (&checkout, &worktree, &run_dir, &kept));
         let discard = || executor.discard_worktree(&checkout, &worktree, branch);
         let run = match executor.run_gate(&spec) {
             Ok(run) => run,
@@ -566,7 +574,8 @@ impl GateOnce<'_> {
         let obligation = self.obligation(plan, Some(ticket), &worktree)?;
         starting(plan);
         let run_dir = run_dir_at(dirs, self.place);
-        let spec = self.spec(plan, (&checkout, &worktree, &run_dir));
+        let kept = kept_at(dirs, self.place);
+        let spec = self.spec(plan, (&checkout, &worktree, &run_dir, &kept));
         let made = executor
             .make_gate_worktree(&spec)
             .map_err(|e| e.to_string())
@@ -787,11 +796,11 @@ impl GateOnce<'_> {
     }
 
     /// The run of the gate at this place, in `worktree` of `checkout`, its
-    /// log in `run_dir`.
+    /// log in `run_dir`, its build kept in `kept` between checks.
     fn spec<'s>(
         &self,
         plan: &'s Plan,
-        (checkout, worktree, run_dir): (&'s Path, &'s Path, &'s Path),
+        (checkout, worktree, run_dir, kept): (&'s Path, &'s Path, &'s Path, &'s Path),
     ) -> GateSpec<'s> {
         GateSpec {
             main: checkout,
@@ -801,6 +810,7 @@ impl GateOnce<'_> {
             run_dir,
             commands: &plan.commands,
             setup: &plan.setup,
+            kept: Some(kept),
         }
     }
 
@@ -1644,6 +1654,79 @@ mod tests {
         let checks: Checks = base::read(&bench.dirs).unwrap();
         assert!(!checks.holds_commit(&fixed));
         assert!(checks.holds_commit(&main));
+    }
+
+    /// OWL-686: each gate place keeps its build between its checks, red or
+    /// green: the second base check's gate reads what the first one built,
+    /// `kept` absent while it runs; `owlshift gate` keeps its own.
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[test]
+    fn a_gate_places_build_is_kept_between_its_checks() {
+        use owlshift_core::base::Step;
+
+        use crate::warm::Warm;
+        let bench = Bench::new();
+        std::fs::write(bench.work.join(".gitignore"), "target/\n").unwrap();
+        let gate = |label: &str| {
+            project_file(&format!(
+                "'test ! -e ../kept || exit 9; cat target/n 2>/dev/null; mkdir -p target && echo \
+                 {label} >> target/n; exit 3'"
+            ))
+        };
+        let one = bench.push("main", Some(&gate("one")));
+        let two = bench.push("two", Some(&gate("two")));
+        let warm = Warm::new(
+            Some(&bench.root.join("caches")),
+            &Repo::parse("acme/app").unwrap(),
+            &["target".to_owned()],
+        );
+        let executor = bench.executor(bench.agent().without_confinement().with_warm(warm));
+        let origin = bench.origin.to_string_lossy().into_owned();
+        let local = local_config(&["true"]);
+        let own = TicketId::new("OWL-1").unwrap();
+        let failing = Failing {
+            step: Step::Gate,
+            command: "exit 3".to_owned(),
+        };
+        let base_check = |at: &str| {
+            GateOnce {
+                executor: &executor,
+                dirs: &bench.dirs,
+                remote_url: &origin,
+                local: &local,
+                at: Some(at),
+                place: Place::Base,
+                except: Some(&own),
+                initiating: Some(&failing),
+                now: Timestamp::now(),
+            }
+            .run(&mut |_| {})
+            .unwrap()
+        };
+        let output = |checked: &Checked| {
+            let run = checked.run.as_ref().unwrap();
+            assert!(run.warnings.is_empty(), "{:?}", run.warnings);
+            run.report.steps[0].output.clone()
+        };
+        let kept = |place| kept_at(&bench.dirs, place).join("target/n");
+        let own_lock = bench.dirs.ticket_lock(&own).unwrap().unwrap();
+
+        let first = base_check(&one);
+        assert!(!first.run.as_ref().unwrap().passed());
+        assert!(!output(&first).contains("one"), "{}", output(&first));
+        assert_eq!(std::fs::read_to_string(kept(Place::Base)).unwrap(), "one\n");
+        assert!(!worktree_at(&bench.dirs, Place::Base).exists());
+        let second = base_check(&two);
+        assert!(output(&second).contains("one"), "{}", output(&second));
+        assert_eq!(
+            std::fs::read_to_string(kept(Place::Base)).unwrap(),
+            "one\ntwo\n"
+        );
+        drop(own_lock);
+
+        let operators = bench.gate(&executor, &[], Some(&two)).unwrap();
+        assert!(!output(&operators).contains("one"), "{}", output(&operators));
+        assert_eq!(std::fs::read_to_string(kept(Place::Gate)).unwrap(), "two\n");
     }
 
     /// A gate command that writes `started` in `dir`, then waits there for

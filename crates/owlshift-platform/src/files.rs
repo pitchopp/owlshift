@@ -1,5 +1,6 @@
-//! What a folder's entry is, beyond what the standard library tells, and
-//! the copy-on-write copy of a folder a warm start makes (OWL-678).
+//! What a folder's entry is, beyond what the standard library tells, the
+//! copy-on-write copy of a folder a warm start makes (OWL-678), and the move
+//! and aging of a gate place's kept build (OWL-686).
 
 use std::ffi::OsStr;
 use std::io;
@@ -36,20 +37,52 @@ pub fn clone_tree(
     dst: &str,
     newest: Option<SystemTime>,
 ) -> io::Result<()> {
-    let parts = |path: &str| -> io::Result<Vec<String>> {
-        let parts: Vec<String> = path.split('/').map(str::to_owned).collect();
-        if parts
-            .iter()
-            .any(|part| matches!(part.as_str(), "" | "." | ".."))
-        {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                format!("{path:?} is not a folder's path"),
-            ));
-        }
-        Ok(parts)
-    };
     clone::tree(src_root, &parts(src)?, dst_root, &parts(dst)?, newest)
+}
+
+/// Moves the folder `src`, a path from `src_root` with `/` between its
+/// parts, to `dst` from `dst_root`, by a rename: a gate place's build kept
+/// between its checks (OWL-686, architecture section 8, "A warm start").
+/// Both must lie on one volume.
+///
+/// Every level below the roots is opened with `O_NOFOLLOW`, as
+/// [`clone_tree`] opens it: a link in either path refuses the move, and the
+/// last part of `src` must be a folder, not a link to one. The parts of `dst`
+/// above its last are made when missing; the last must not exist.
+///
+/// `NotFound` when a part of `src` is missing, `AlreadyExists` when `dst`
+/// is there, `InvalidInput` when `src` is not a folder; `Unsupported` on
+/// systems other than macOS and Linux.
+pub fn move_tree(src_root: &Path, src: &str, dst_root: &Path, dst: &str) -> io::Result<()> {
+    clone::move_tree(src_root, &parts(src)?, dst_root, &parts(dst)?)
+}
+
+/// Sets the modification time of the folder `path` from `root`, and of every
+/// folder and regular file in it, to `newest`, their access times left as
+/// they are: the aging a kept build gets as it goes back into a worktree
+/// (OWL-686), as [`clone_tree`] ages a copy. No link is followed, at any
+/// level, and no file is opened: a link, or anything that is neither a
+/// folder nor a regular file, keeps its times, and so does a regular file
+/// with more than one link, which may be a file outside the folder.
+///
+/// `Unsupported` on systems other than macOS and Linux.
+pub fn age_tree(root: &Path, path: &str, newest: SystemTime) -> io::Result<()> {
+    clone::age_tree(root, &parts(path)?, newest)
+}
+
+/// The parts of a folder's path written with `/`: none empty, `.` or `..`.
+fn parts(path: &str) -> io::Result<Vec<String>> {
+    let parts: Vec<String> = path.split('/').map(str::to_owned).collect();
+    if parts
+        .iter()
+        .any(|part| matches!(part.as_str(), "" | "." | ".."))
+    {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!("{path:?} is not a folder's path"),
+        ));
+    }
+    Ok(parts)
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -62,8 +95,8 @@ mod clone {
     use std::time::{SystemTime, UNIX_EPOCH};
 
     use rustix::fs::{
-        AtFlags, Dir, FileType, Mode, OFlags, Timespec, Timestamps, mkdirat, open, openat,
-        readlinkat, statat, symlinkat, utimensat,
+        AtFlags, Dir, FileType, Mode, OFlags, Timespec, Timestamps, UTIME_OMIT, mkdirat, open,
+        openat, readlinkat, renameat, statat, symlinkat, utimensat,
     };
     use rustix::io::Errno;
 
@@ -84,23 +117,105 @@ mod clone {
         dst: &[String],
         newest: Option<SystemTime>,
     ) -> io::Result<()> {
-        let mut from = open(src_root, DIRECTORY, Mode::empty())?;
-        for part in src {
-            from = openat(&from, part.as_str(), DIRECTORY, Mode::empty())?;
-        }
+        let from = open_folder(src_root, src, false)?;
         let (last, above) = dst.split_last().expect("a path has a part");
-        let mut parent = open(dst_root, DIRECTORY, Mode::empty())?;
-        for part in above {
-            match mkdirat(&parent, part.as_str(), folder_mode()) {
-                Ok(()) | Err(Errno::EXIST) => {}
-                Err(error) => return Err(error.into()),
-            }
-            parent = openat(&parent, part.as_str(), DIRECTORY, Mode::empty())?;
-        }
+        let parent = open_folder(dst_root, above, true)?;
         mkdirat(&parent, last.as_str(), folder_mode())?;
         let to = openat(&parent, last.as_str(), DIRECTORY, Mode::empty())?;
         folder(&from, &to, newest)?;
         times(&parent, last.as_str(), &from, newest)
+    }
+
+    /// The folder `parts` below `root`, each part opened with `O_NOFOLLOW`
+    /// and, when `make`, made first when missing.
+    fn open_folder(root: &Path, parts: &[String], make: bool) -> io::Result<OwnedFd> {
+        let mut at = open(root, DIRECTORY, Mode::empty())?;
+        for part in parts {
+            if make {
+                match mkdirat(&at, part.as_str(), folder_mode()) {
+                    Ok(()) | Err(Errno::EXIST) => {}
+                    Err(error) => return Err(error.into()),
+                }
+            }
+            at = openat(&at, part.as_str(), DIRECTORY, Mode::empty())?;
+        }
+        Ok(at)
+    }
+
+    pub(super) fn move_tree(
+        src_root: &Path,
+        src: &[String],
+        dst_root: &Path,
+        dst: &[String],
+    ) -> io::Result<()> {
+        let (src_last, src_above) = src.split_last().expect("a path has a part");
+        let from = open_folder(src_root, src_above, false)?;
+        let stat = statat(&from, src_last.as_str(), AtFlags::SYMLINK_NOFOLLOW)?;
+        if FileType::from_raw_mode(stat.st_mode) != FileType::Directory {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("{} is not a folder", src.join("/")),
+            ));
+        }
+        let (dst_last, dst_above) = dst.split_last().expect("a path has a part");
+        let to = open_folder(dst_root, dst_above, true)?;
+        match statat(&to, dst_last.as_str(), AtFlags::SYMLINK_NOFOLLOW) {
+            Ok(_) => {
+                return Err(io::Error::new(
+                    io::ErrorKind::AlreadyExists,
+                    format!("{} is already there", dst.join("/")),
+                ));
+            }
+            Err(Errno::NOENT) => {}
+            Err(error) => return Err(error.into()),
+        }
+        renameat(&from, src_last.as_str(), &to, dst_last.as_str())?;
+        Ok(())
+    }
+
+    pub(super) fn age_tree(root: &Path, path: &[String], newest: SystemTime) -> io::Result<()> {
+        let (last, above) = path.split_last().expect("a path has a part");
+        let parent = open_folder(root, above, false)?;
+        let at = openat(&parent, last.as_str(), DIRECTORY, Mode::empty())?;
+        let newest = timespec(newest);
+        age_folder(&at, newest)?;
+        cap(&parent, last.as_str(), newest)
+    }
+
+    /// Ages what the folder `dir` holds: see `files::age_tree`.
+    fn age_folder(dir: &OwnedFd, newest: Timespec) -> io::Result<()> {
+        for entry in Dir::read_from(dir)? {
+            let entry = entry?;
+            let name = entry.file_name();
+            if name == c"." || name == c".." {
+                continue;
+            }
+            let stat = statat(dir, name, AtFlags::SYMLINK_NOFOLLOW)?;
+            match FileType::from_raw_mode(stat.st_mode) {
+                FileType::Directory => {
+                    let inner = openat(dir, name, DIRECTORY, Mode::empty())?;
+                    age_folder(&inner, newest)?;
+                    cap(dir, name, newest)?;
+                }
+                FileType::RegularFile if stat.st_nlink == 1 => cap(dir, name, newest)?,
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
+    /// Sets the entry `name` of `dir` to the modification time `newest`,
+    /// its access time left as it is, never through a link.
+    fn cap(dir: &OwnedFd, name: impl rustix::path::Arg, newest: Timespec) -> io::Result<()> {
+        let stamps = Timestamps {
+            last_access: Timespec {
+                tv_sec: 0,
+                tv_nsec: UTIME_OMIT,
+            },
+            last_modification: newest,
+        };
+        utimensat(dir, name, &stamps, AtFlags::SYMLINK_NOFOLLOW)?;
+        Ok(())
     }
 
     /// The mode of every folder the copy makes.
@@ -299,6 +414,25 @@ mod clone {
         Err(io::Error::new(
             io::ErrorKind::Unsupported,
             "no copy-on-write clone on this system",
+        ))
+    }
+
+    pub(super) fn move_tree(
+        _src_root: &Path,
+        _src: &[String],
+        _dst_root: &Path,
+        _dst: &[String],
+    ) -> io::Result<()> {
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "no move through folder descriptors on this system",
+        ))
+    }
+
+    pub(super) fn age_tree(_root: &Path, _path: &[String], _newest: SystemTime) -> io::Result<()> {
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "no aging through folder descriptors on this system",
         ))
     }
 }
@@ -510,6 +644,86 @@ mod tests {
         }
         let missing = clone_tree(dir.path(), "work/none", dir.path(), "copy", None).unwrap_err();
         assert_eq!(missing.kind(), std::io::ErrorKind::NotFound);
+    }
+
+    /// OWL-686: a folder moves whole, below parts the move makes, its links
+    /// moved as links; a link as the folder, or among the destination's
+    /// parts, refuses the move and leaves the link's target as it was; a
+    /// folder already at the destination is refused.
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[test]
+    fn a_folder_moves_whole_and_no_link_is_followed() {
+        use std::io::ErrorKind;
+        use std::os::unix::fs::symlink;
+
+        use super::move_tree;
+
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        fs::create_dir_all(root.join("wt/target/debug")).unwrap();
+        fs::write(root.join("wt/target/debug/app"), "app").unwrap();
+        symlink("/etc/hosts", root.join("wt/target/debug/link")).unwrap();
+        move_tree(root, "wt/target", root, "kept/web/target").unwrap();
+        assert!(!root.join("wt/target").exists());
+        let moved = root.join("kept/web/target/debug");
+        assert_eq!(fs::read(moved.join("app")).unwrap(), b"app");
+        assert!(fs::symlink_metadata(moved.join("link")).unwrap().is_symlink());
+
+        fs::create_dir_all(root.join("outside/target")).unwrap();
+        symlink(root.join("outside/target"), root.join("wt/target")).unwrap();
+        let error = move_tree(root, "wt/target", root, "other").unwrap_err();
+        assert_eq!(error.kind(), ErrorKind::InvalidInput, "{error}");
+        symlink(root.join("outside"), root.join("wt/linked")).unwrap();
+        let error = move_tree(root, "kept/web/target", root, "wt/linked/target").unwrap_err();
+        assert!(
+            !matches!(error.kind(), ErrorKind::AlreadyExists | ErrorKind::NotFound),
+            "{error}"
+        );
+        assert!(root.join("kept/web/target/debug/app").exists());
+        assert_eq!(fs::read_dir(root.join("outside/target")).unwrap().count(), 0);
+        fs::create_dir_all(root.join("wt/build")).unwrap();
+        let error = move_tree(root, "kept/web/target", root, "wt/build").unwrap_err();
+        assert_eq!(error.kind(), ErrorKind::AlreadyExists);
+        let error = move_tree(root, "kept/none", root, "wt/none").unwrap_err();
+        assert_eq!(error.kind(), ErrorKind::NotFound);
+    }
+
+    /// OWL-686: aging sets every folder's and regular file's modification
+    /// time, the folder's own included, older or newer, and leaves a link's
+    /// target and a file with another link as they were.
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[test]
+    fn a_folder_is_aged_in_place() {
+        use std::os::unix::fs::symlink;
+        use std::time::{Duration, SystemTime};
+
+        use super::age_tree;
+
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let target = root.join("wt/target");
+        fs::create_dir_all(target.join("debug/deps")).unwrap();
+        fs::write(target.join("debug/deps/libx.rlib"), "rlib").unwrap();
+        let outside = root.join("outside");
+        fs::write(&outside, "o").unwrap();
+        let outside_hard = root.join("outside-hard");
+        fs::write(&outside_hard, "h").unwrap();
+        symlink(&outside, target.join("debug/link")).unwrap();
+        fs::hard_link(&outside_hard, target.join("debug/hard")).unwrap();
+        let modified = |path: &std::path::Path| fs::metadata(path).unwrap().modified().unwrap();
+        let (before, before_hard) = (modified(&outside), modified(&outside_hard));
+        let floor = SystemTime::now() - Duration::from_secs(3_600);
+
+        age_tree(root, "wt/target", floor).unwrap();
+        for path in ["", "debug", "debug/deps", "debug/deps/libx.rlib"] {
+            assert_eq!(modified(&target.join(path)), floor, "{path}");
+        }
+        assert_eq!(modified(&outside), before);
+        assert_eq!(modified(&outside_hard), before_hard);
+        // Older than the floor already: set to it as well.
+        let older = floor - Duration::from_secs(60);
+        age_tree(root, "wt/target", older).unwrap();
+        assert_eq!(modified(&target.join("debug/deps/libx.rlib")), older);
     }
 
     /// A file that is there, and one that is gone, are not being deleted.

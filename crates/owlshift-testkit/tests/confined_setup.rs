@@ -263,6 +263,7 @@ impl Bench {
                 run_dir: &run_dir,
                 commands: &self.config.stack.gate,
                 setup,
+                kept: None,
             })
             .unwrap()
     }

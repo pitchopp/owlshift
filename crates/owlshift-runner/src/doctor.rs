@@ -297,6 +297,7 @@ pub fn run(system: &dyn System, config: &Effective, own: &BuildIdentity) -> Repo
     checks.push(project_config_check(system, &config.project, home));
     checks.extend(caches_check(system, config, home));
     checks.extend(run_caches_check(system, config, home));
+    checks.extend(kept_builds_check(system, config, home));
     checks.extend(served_check(system, config));
     checks.extend(service_pause_check(system, config));
     checks.push(file_check("personal config", &config.personal, home));
@@ -1378,21 +1379,13 @@ fn run_caches_check(system: &dyn System, config: &Effective, home: Option<&Path>
             )
         });
     }
-    let held = |folder: &Path| {
-        let size = crate::run_caches::size(folder, crate::run_caches::SIZE_WALK_LIMIT);
-        format!(
-            "{}{}",
-            if size.complete { "" } else { "at least " },
-            crate::run_caches::shown_size(size.bytes)
-        )
-    };
     let warm = tree.join(crate::warm::PLACE);
     let warm_share = if warm.is_dir() {
-        format!(", the warm start's copy {} of it", held(&warm))
+        format!(", the warm start's copy {} of it", held_size(&warm))
     } else {
         String::new()
     };
-    let held = held(&tree);
+    let held = held_size(&tree);
     Some(Check::info(
         Section::Project,
         SUBJECT,
@@ -1407,6 +1400,56 @@ fn run_caches_check(system: &dyn System, config: &Effective, home: Option<&Path>
                  free the space"
             )
         },
+    ))
+}
+
+/// What `folder` holds, as the run caches' line shows it: "at least" when
+/// the walk stopped at its bound.
+fn held_size(folder: &Path) -> String {
+    let size = crate::run_caches::size(folder, crate::run_caches::SIZE_WALK_LIMIT);
+    format!(
+        "{}{}",
+        if size.complete { "" } else { "at least " },
+        crate::run_caches::shown_size(size.bytes)
+    )
+}
+
+/// The builds the project's gate places keep between their checks
+/// (OWL-686): each one's path and size, and that deleting it empties it. A
+/// line when one is kept; none otherwise, or when the repository or the data
+/// directory is unknown.
+fn kept_builds_check(system: &dyn System, config: &Effective, home: Option<&Path>) -> Option<Check> {
+    use crate::gate_once::{Place, kept_at};
+    let FileState::Loaded { path, .. } = &config.project else {
+        return None;
+    };
+    let repo = system.origin_repo(path.parent().unwrap_or(path)).ok()?;
+    let (data, _) = system.data_dir()?;
+    let dirs = ProjectDirs::new(&data, &repo);
+    let kept: Vec<String> = [(Place::Base, "the base check"), (Place::Gate, "`owlshift gate`")]
+        .into_iter()
+        .filter_map(|(place, whose)| {
+            let kept = kept_at(&dirs, place);
+            kept.is_dir().then(|| {
+                format!(
+                    "{whose} keeps {} in {}",
+                    held_size(&kept),
+                    shown(&kept, home)
+                )
+            })
+        })
+        .collect();
+    if kept.is_empty() {
+        return None;
+    }
+    Some(Check::info(
+        Section::Project,
+        "kept builds",
+        format!(
+            "{} between checks; deleting a `kept` folder empties it, the next check building \
+             from the warm start's copy",
+            kept.join(", ")
+        ),
     ))
 }
 
@@ -4597,6 +4640,23 @@ mod tests {
                  run makes it again"
             ),
             "{held}"
+        );
+        // OWL-686: the builds the gate places keep, beside their worktrees.
+        let data = dir.path().join("data");
+        let system = FakeSystem::default().data_dir_is(Some((data.clone(), DataDirSource::Platform)));
+        let kept = |config: &Effective| kept_builds_check(&system, config, None).map(|c| c.detail);
+        assert_eq!(kept(&warm), None);
+        let dirs = ProjectDirs::new(&data, &Repo::parse("pitchopp/owlshift").unwrap());
+        let base = crate::gate_once::kept_at(&dirs, crate::gate_once::Place::Base);
+        std::fs::create_dir_all(base.join("target")).unwrap();
+        std::fs::write(base.join("target/x"), "1234").unwrap();
+        assert_eq!(
+            kept(&warm).unwrap(),
+            format!(
+                "the base check keeps 4 B in {} between checks; deleting a `kept` folder empties \
+                 it, the next check building from the warm start's copy",
+                base.display()
+            )
         );
         for system in [
             FakeSystem::default(),
