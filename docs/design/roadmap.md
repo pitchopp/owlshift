@@ -15,7 +15,7 @@ Status: draft, 2026-09-27. Thirteen steps (P0 to P12; P12 added on 2026-11-17, P
 | P8 | Local web UI | Follow and drive the drain from the browser: what runs and waits, what blocks what, logs, spend, configuration, replies |
 | P9 | Open-source readiness | First public 0.x release: GitHub Issues, Markdown tracker, `init` detection, a second project |
 | P10 | Teams | Several developers on one project, each with a runner on their own machine |
-| P11 | Menu-bar app | A Tauri shell around the web UI, with native notifications |
+| P11 | Menu-bar app | Follow the drain, be told and answer from the macOS menu bar, without a terminal |
 | P12 | A runner without a desktop | A runner on a Linux server or in a container, followed and driven from another machine |
 
 Three choices shape this order. The central bet, the question loop, comes at P2, before anything else is polished. Parallelism comes late (P6): run serially, tickets cannot collide, so the backlog drains from P4 without the hardest scheduling problem solved. And `/parallel`-style batch orchestration becomes unnecessary for Owlshift's own backlog at P4, and for Locary's at P6.
@@ -244,9 +244,28 @@ Several developers on one project, each with a runner on their own machine and t
 
 ## P11 · Menu-bar app
 
-A Tauri 2 shell around the P8 UI: tray icon, native notifications, login item, answering a gate from the app with the UI's own reply form (P8).
+A companion app for macOS that takes the terminal out of a day with Owlshift: the menu bar says what waits for you, a window on the P8 UI logs itself in, and a notification is Owlshift's own and opens its ticket.
 
-**Exit gate.** The app replaces the terminal for daily use on macOS and Windows.
+- `Owlshift.app`, a Tauri 2 shell beside the CLI and the daemon, which it neither carries nor supervises: quitting it stops nothing, and a machine without it works as before.
+- The menu-bar icon: whether the service runs, is paused or is stopped, and how many tickets wait for you. Its menu opens the UI, starts and stops the service, pauses and resumes the machine.
+- The window: the P8 UI as the daemon serves it, logged in by the app, and logged in again after each restart of the daemon. Replying to a question and approving a plan are the UI's own forms (P8).
+- Notifications: the runner still decides when a person is told (S6). On a machine with the app they are shown by the app, under Owlshift's name and icon, and a click opens the ticket's page.
+- Opening at login: a setting of the app, off until chosen.
+- A signed and notarized release: a disk image on GitHub Releases and a Homebrew cask.
+- The [build plan](build-plan.md), "P11 · Menu-bar app", gives the rules, the measures they rest on, the live checks, who builds what and how the exit gate is run.
+
+**Readings and deviations** (decided with the maintainer on 2026-12-03). This step's first wording was: "A Tauri 2 shell around the P8 UI: tray icon, native notifications, login item, answering a gate from the app with the UI's own reply form (P8)", and its exit gate "The app replaces the terminal for daily use on macOS and Windows."
+
+- The app is a companion, not the runner. Architecture section 10 had it able to "ship the runner itself" as a sidecar; it ships nothing of the runner. A bundled runner gives one daemon two owners, Homebrew's and the app's, and has P7's service, launcher and manifest redone around a program a person may quit. The person who adopts Owlshift runs `owlshift init` in a checkout, so they have a terminal and a package manager already.
+- macOS alone. The daemon and the UI are refused on native Windows (D9), so a Windows app would follow a service inside WSL2 from outside it, which nothing designs. Signing it is not within reach either: Azure's Artifact Signing takes individual developers in the United States and Canada only (Microsoft's quickstart, read on 2026-12-03). A Windows app comes with native Windows, on demand; a Linux one on demand too.
+- "Replaces the terminal for daily use" is read as the gestures of a day: seeing the state, opening the UI, being told, answering, pausing and resuming, restarting a parked ticket. They are 299 of the 469 `owlshift` commands in the maintainer's shell history (build plan, "P11 · Menu-bar app", the measures). Adopting a project (`owlshift init`) and lifting a quarantine stay in the terminal.
+- The app's menu starts and stops the service, which P8 left to the terminal. P8's rule was about the UI's pages, and still holds for them; without it, an app whose service is stopped could say so and do nothing.
+- The app does not decide what a person is told. It is the carrier of the notifications the runner already sends, so the rules of when stay in one place and a quit app silences nothing: without it the runner shows them as before.
+- A click on a notification opens the ticket's page in the app, where the reply form is. OWL-181 asked for the ticket on the tracker; the page's header links it.
+- No updater in the app, and no call to a server of Owlshift's: a new version comes through the cask or a new disk image.
+- Notarization, which P9 left to this step, needs the Apple Developer Program, 99 USD a year (Tauri's signing guide, read on 2026-12-03): the project's first recurring cost, which the maintainer takes on when the release part starts. Until then the app is built and run where it is developed.
+
+**Exit gate.** Five working days of the maintainer's drains followed, driven and answered from the app on macOS: no `owlshift status`, `ui`, `pause`, `resume`, `continue` or `cancel` typed in a terminal, every notification shown by the app, and the app logged in again by itself after each restart of the daemon ([build plan](build-plan.md), "P11 tasks & exit gate"). Reworded on 2026-12-03 with the maintainer from "The app replaces the terminal for daily use on macOS and Windows" (the readings above).
 
 ## P12 · A runner without a desktop
 
